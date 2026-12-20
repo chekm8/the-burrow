@@ -63,6 +63,7 @@ const MEMBER_WIDGETS = {
       until_label: null,
       text: 'Not sure about Daddy — not connected',
     },
+    pills: [],
     synced_at: null,
     stale: true,
     feeds: [

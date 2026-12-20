@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { CalendarDayView, CalendarEvent, DevotionsPanelBlock, GroceryPanelState } from '../client/src/api.ts';
-import { houseListBlocks, WallPost, type WallGroceryRead } from '../client/src/wall/views/WallDay.tsx';
+import { houseListBlocks, WallDay, WallPost, type WallGroceryRead } from '../client/src/wall/views/WallDay.tsx';
 import { WallFit } from '../client/src/wall/views/WallFit.tsx';
 import { VerseCard } from '../client/src/wall/home/VerseCard.tsx';
 import { houseLostLine, LOST_AFTER_MS } from '../client/src/wall/home/header.ts';
@@ -20,6 +20,35 @@ import { HomeBoard } from '../client/src/wall/home/HomeBoard.tsx';
 import type { WallPanel } from '../client/src/wall/contract.ts';
 import { WallViewHost } from '../client/src/wall/views/WallViewHost.tsx';
 import { wallDayMonth } from '../client/src/wall/views/WallDayDoor.tsx';
+
+function pad(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function todayPanel(feeds: CalendarDayView['feeds']): WallPanel {
+  const now = new Date();
+  const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const calendar: CalendarDayView = {
+    date: day,
+    events: [],
+    pill: { kind: 'free', label: 'Dad', until: null, until_label: null, text: 'Dad is free' },
+    synced_at: now.toISOString(),
+    stale: false,
+    feeds,
+  };
+  return { today: now.toISOString(), blocks: { calendar } } as unknown as WallPanel;
+}
+
+const CONNECTED_FEED = {
+  id: 'family',
+  label: 'Family',
+  person: null,
+  state: 'connected' as const,
+  account_email: null,
+  last_synced_at: new Date().toISOString(),
+  last_error: null,
+  stale: false,
+};
 
 function timed(id: string, day: string, startIso: string, endIso: string, title: string, label: string): CalendarEvent {
   return {
@@ -142,6 +171,48 @@ describe('another day', () => {
     expect(page).toContain('<WallViewHost view={view} panel={panel}');
     expect(page).toContain('<FrontPage panel={panel} ');
     expect(page).toContain('<VoiceUndoLayer panel={panel} ');
+  });
+});
+
+describe('THE DAY calendar refresh', () => {
+  test('a connected calendar gets a labelled refresh next to the last-checked line', () => {
+    const html = renderToStaticMarkup(createElement(WallDay, {
+      panel: todayPanel([CONNECTED_FEED]),
+      onRefresh: async () => {},
+    }));
+    expect(html).toContain('data-cal-refresh-sync="true"');
+    expect(html).toContain('Refresh now');
+    expect(html).toContain('Refresh calendars now');
+    expect(html.indexOf('synced')).toBeLessThan(html.indexOf('data-cal-refresh-sync'));
+  });
+
+  test('an empty day with one connected feed still refreshes and names the other feed', () => {
+    const html = renderToStaticMarkup(createElement(WallDay, {
+      panel: todayPanel([CONNECTED_FEED, { ...CONNECTED_FEED, id: 'work', label: 'Work', state: 'disconnected' }]),
+      onRefresh: async () => {},
+    }));
+    expect(html).toContain('data-cal-refresh-sync');
+    expect(html).toContain('Refresh now');
+    expect(html).toContain('not connected');
+  });
+
+  test('a paused or disconnected calendar gets no refresh control', () => {
+    for (const state of ['paused', 'disconnected'] as const) {
+      const feed = { ...CONNECTED_FEED, state };
+      const html = renderToStaticMarkup(createElement(WallDay, {
+        panel: todayPanel([feed]),
+        onRefresh: async () => {},
+      }));
+      expect(html, state).not.toContain('data-cal-refresh-sync');
+    }
+  });
+
+  test('THE DAY refreshes every feed, then re-reads the panel', () => {
+    const door = readFileSync(join(import.meta.dir, '../client/src/wall/views/WallDayDoor.tsx'), 'utf8');
+    expect(door).toContain('await api.panelCalendarRefresh();');
+    expect(door).toContain('await reload();');
+    const host = readFileSync(join(import.meta.dir, '../client/src/wall/views/WallViewHost.tsx'), 'utf8');
+    expect(host).toContain('<WallDayDoor panel={panel} reload={reload} onHome={onHome} onMemories={onMemories} />');
   });
 });
 

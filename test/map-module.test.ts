@@ -115,13 +115,12 @@ afterAll(() => {
 });
 
 const EXPECTED_ROOMS = ([
-  ['kitchen', 'Kitchen', 1], ['living', 'Living Room', 1], ['dining', 'Dining Room', 1],
-  ['entry', 'Entry', 1], ['study', 'Study', 1], ['pantry', 'Pantry', 1],
-  ['guest-bath', 'Guest Bath', 1], ['porch', 'Front Porch', 1], ['garage', 'Garage', 1],
-  ['stairs1', 'Stairs', 1],
-  ['hallway', 'Upstairs Hall', 2], ['master', 'Primary Bedroom', 2], ['master-bath', 'Primary Bath', 2],
-  ['kids-1', 'Kids Room 1', 2], ['kids-2', 'Kids Room 2', 2], ['bath', 'Family Bath', 2],
-  ['laundry', 'Laundry', 2], ['playroom', 'Playroom', 2], ['stairs2', 'Stairs', 2],
+  ['porch', 'Porch', 1], ['entry', 'Foyer', 1], ['living', 'Living Room', 1], ['family', 'Family Room', 1],
+  ['garage', 'Garage', 1], ['kitchen', 'Kitchen', 1], ['dining', 'Dining Nook', 1],
+  ['laundry-room', 'Laundry Room', 1], ['powder-room', 'Powder Room', 1], ['back-porch', 'Back Porch', 1],
+  ['hallway', 'Hallway', 2], ['master', 'Master Bedroom', 2], ['master-bath', 'Master Bath', 2],
+  ['kids-1', 'Bedroom', 2], ['kids-2', 'Bedroom', 2], ['bath', 'Hall Bath', 2],
+  ['office', 'Office', 2], ['stairs2', 'Stairs', 2],
 ] as const).map(([id, label, floor]) => ({ id, label, floor,
   cx: MAP_PLAN.rooms[id].center.x / MAP_PLAN.canvas.width * 100,
   cy: MAP_PLAN.rooms[id].center.y / MAP_PLAN.canvas.height * 100 }));
@@ -388,8 +387,9 @@ describe("Marauder's Map state without an entrance", () => {
   test('first state carries both floors and devices without an oath key', async () => {
     const app = freshApp();
     seedUsers(app.db);
-    for (const name of ['Alex', 'Nora']) {
-      const response = await call(app, '/state', { cookie: cookieFor(app, name) });
+    const [first, second] = FAMILY;
+    for (const [index, name] of [first!, second!] .entries()) {
+      const response = await call(app, '/state', { cookie: cookieFor(app, name.name) });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         floors: EXPECTED_FLOORS,
@@ -398,13 +398,13 @@ describe("Marauder's Map state without an entrance", () => {
         spells: [],
         spellZones: SPELL_ZONES,
         dogs: { room: 'living', at: null, mode: 'den' },
-        ...(name === 'Alex' ? { dinner: { ready: false } } : {}),
+        dinner: { ready: false },
       });
     }
     app.db.close();
   });
 
-  test('all eight family actors derive map read and write scopes from registration', async () => {
+  test('all family actors derive map read and write scopes from registration', async () => {
     const app = freshApp();
     seedUsers(app.db);
     for (const person of FAMILY) {
@@ -421,16 +421,18 @@ describe("Marauder's Map state without an entrance", () => {
   test('the oath route is unknown for members and bound agents; agent state remains person-bound', async () => {
     const app = freshApp();
     seedUsers(app.db);
-    const token = bearerFor(app, 'map:read map:write', userId('Nora'));
+    const token = bearerFor(app, 'map:read map:write', userId(FAMILY[1]!.name));
     const unbound = bearerFor(app, 'map:read map:write');
-    const nora = encodeURIComponent(userId('Nora'));
-    const maya = encodeURIComponent(userId('Maya'));
+    const second = FAMILY[1]!;
+    const third = FAMILY[2]!;
+    const nora = encodeURIComponent(userId(second.name));
+    const maya = encodeURIComponent(userId(third.name));
     expect((await call(app, '/state', { bearer: token })).status).toBe(200);
     expect((await call(app, `/state?user=${nora}`, { bearer: token })).status).toBe(200);
     expect((await call(app, `/state?user=${maya}`, { bearer: token })).status).toBe(403);
     expect((await call(app, `/state?user=${nora}`, { bearer: unbound })).status).toBe(403);
     expect((await call(app, '/oath', { method: 'POST', bearer: token })).status).toBe(404);
-    expect((await call(app, '/oath', { method: 'POST', cookie: cookieFor(app, 'Alex') })).status).toBe(404);
+    expect((await call(app, '/oath', { method: 'POST', cookie: cookieFor(app, FAMILY[0]!.name) })).status).toBe(404);
     expect(app.db.query('PRAGMA table_info(map_oath)').all()).toEqual([]);
     app.db.close();
   });
@@ -472,7 +474,7 @@ describe("Marauder's Map state without an entrance", () => {
     )`);
     seedUsers(legacy);
     legacy.query('INSERT INTO map_oath (user_id, day, sworn_at) VALUES (?, ?, ?)').run(
-      userId('Nora'), '2026-07-30', '2026-07-30T13:05:00.000Z',
+      userId(FAMILY[1]!.name), '2026-07-30', '2026-07-30T13:05:00.000Z',
     );
     expect(legacy.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM map_oath').get()?.n).toBe(1);
     legacy.close();

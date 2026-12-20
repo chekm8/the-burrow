@@ -88,7 +88,12 @@ html.wall-doc #root { height: 100%; overflow: hidden; }
   background: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent);
 }
 .wall-word {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(60vw, 1000px);
   font-size: 46px; line-height: 1.1; letter-spacing: .34em; font-weight: 600;
+}
+.wall-word > span {
   background: linear-gradient(180deg, var(--wall-foil), var(--line) 55%, var(--gold));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
@@ -108,6 +113,34 @@ html.wall-doc #root { height: 100%; overflow: hidden; }
 .wall-date { font-size: 34px; color: var(--on-bg-2); }
 .wall-clock { font-size: 88px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--on-bg); }
 .wall-clock span { font-size: 36px; color: var(--on-accent); margin-left: 8px; letter-spacing: .08em; }
+
+/* Panel landing: a small admin door at the extreme top right, just outside the header. */
+.wall-admin-link {
+  position: absolute;
+  top: 26px;
+  right: 4px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--on-bg-2);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 28px;
+  line-height: 1;
+  text-decoration: none;
+  opacity: .72;
+}
+.wall-admin-link:hover,
+.wall-admin-link:focus-visible {
+  opacity: 1;
+  color: var(--on-bg);
+}
+.wall-admin-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 /* ---------- cards ---------- */
 .wall-card {
@@ -411,7 +444,7 @@ html.wall-doc #root { height: 100%; overflow: hidden; }
   box-shadow: inset 0 0 0 7px var(--wall-shade-3), inset 0 0 0 8.5px color-mix(in srgb, var(--line) 40%, transparent), 0 12px 26px var(--wall-shade-2);
 }
 .wall-door svg { flex: none; width: 68px; height: 68px; fill: none; stroke: var(--on-accent); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
-.wall-door-words { display: block; min-width: 0; text-align: left; }
+.wall-door-words { flex: 1 1 auto; display: block; min-width: 0; text-align: left; }
 .wall-door-words b { display: block; font-size: 36px; font-weight: 600; letter-spacing: .13em; white-space: nowrap; }
 .wall-door-words > span { display: block; font-size: 22px; letter-spacing: .02em; color: var(--on-bg-2); white-space: nowrap; }
 

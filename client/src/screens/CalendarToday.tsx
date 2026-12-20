@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import {
   type CalendarDayView,
   type CalendarEvent,
   type CalendarFeed,
   type CalendarPill,
+  calendarCanRefresh,
 } from '../api.ts';
+import { calendarDayGroups, type CalendarDayGroup } from '../calendarGroups.ts';
 import '../calendar-today.css';
 
 /**
@@ -102,7 +105,7 @@ export function CalendarPillLine({
   );
 }
 
-function CalendarEventLine({
+export function CalendarEventLine({
   event,
   feeds,
   surface,
@@ -114,12 +117,13 @@ function CalendarEventLine({
   // A timed event that arrived without a clock label gets no clock: calling it
   // "all day" would be a claim about the day nobody made.
   const when = event.all_day ? 'all day' : event.start_label;
-  const label = event.feed === 'work' ? calendarFeedLabel(feeds, 'work') : null;
+  const label = calendarFeedLabel(feeds, event.feed);
   return (
     <span
       className={`cal-event cal-event-${surface}`}
       data-cal-feed={event.feed}
       data-cal-event={event.id}
+      style={event.color ? { boxShadow: `inset 4px 0 0 ${event.color}` } : undefined}
     >
       {when ? <span className="cal-when">{when}</span> : null}
       <span className="cal-title">{event.title}</span>
@@ -128,18 +132,58 @@ function CalendarEventLine({
   );
 }
 
+export function CalendarDayGroups({
+  groups,
+  feeds,
+  surface,
+}: {
+  groups: readonly CalendarDayGroup[];
+  feeds: readonly CalendarFeed[];
+  surface: 'card' | 'ground';
+}) {
+  if (groups.length === 0) return null;
+  return (
+    <span className={`cal-groups cal-groups-${surface}`} data-cal-groups={groups.length}>
+      {groups.map((group) => {
+        const lines = group.events.map((event) => (
+          <CalendarEventLine key={event.id} event={event} feeds={feeds} surface={surface} />
+        ));
+        return (
+          <span
+            className={`cal-group cal-group-${surface}`}
+            key={group.id}
+            data-cal-group={group.id}
+            data-cal-expanded="true"
+          >
+            <span className="cal-group-head">
+              <span className="cal-group-label">{group.label}</span>
+              <span className="cal-group-count">{group.events.length}</span>
+            </span>
+            <span className="cal-group-events">{lines}</span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 /**
- * The day itself: the pill, then the events, then how fresh they are. The home
- * page's house card and the kitchen wall both draw exactly this.
+ * The day itself: one pill per usable calendar, then the calendar groups, then
+ * how fresh they are. The home page's house card and the kitchen wall both draw
+ * exactly this.
  */
 export function CalendarDayBody({
   view,
   surface,
   now,
+  onRefresh,
+  refreshing = false,
 }: {
   view: CalendarDayView;
   surface: 'card' | 'ground';
   now: Date;
+  onRefresh?: () => void | Promise<void>;
+  refreshing?: boolean;
 }) {
   // Nobody has connected a calendar yet. That is a setup step, not a fault, so
   // it gets one quiet line and none of the day's furniture.
@@ -151,19 +195,16 @@ export function CalendarDayBody({
     );
   }
   const events = calendarDayEvents(view.events);
+  const groups = calendarDayGroups(events, view.feeds);
+  const pills = view.pills && view.pills.length > 0 ? view.pills : [view.pill];
   return (
     <>
-      <CalendarPillLine pill={view.pill} surface={surface} />
+      {pills.map((pill, index) => (
+        <CalendarPillLine key={`${pill.label}-${index}`} pill={pill} surface={surface} />
+      ))}
       {events.length > 0 ? (
         <span className="cal-events">
-          {events.map((event) => (
-            <CalendarEventLine
-              key={event.id}
-              event={event}
-              feeds={view.feeds}
-              surface={surface}
-            />
-          ))}
+          <CalendarDayGroups groups={groups} feeds={view.feeds} surface={surface} />
         </span>
       ) : (
         <span className={`cal-empty cal-empty-${surface}`}>
@@ -171,29 +212,75 @@ export function CalendarDayBody({
         </span>
       )}
       <span className={`cal-sync cal-sync-${surface}`} data-cal-stale={view.stale ? 'true' : 'false'}>
-        {calendarSyncLine(view, now)}
+        <span>{calendarSyncLine(view, now)}</span>
+        {onRefresh && calendarCanRefresh(view.feeds) ? (
+          <button
+            type="button"
+            className="cal-sync-refresh"
+            data-cal-refresh-sync="true"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-busy={refreshing ? 'true' : 'false'}
+            aria-label={refreshing ? 'Refreshing calendars' : 'Refresh calendars now'}
+            title={refreshing ? 'Refreshing calendars…' : 'Refresh calendars now'}
+          >
+            {refreshing ? 'Refreshing…' : 'Refresh now'}
+          </button>
+        ) : null}
       </span>
     </>
   );
 }
 
 /**
- * The same day on the kitchen wall. Display only: this surface has no login,
- * guests read it, and The Calendar is a mirror — so there is nothing here to
- * press even if a hand reaches for it.
+ * The same day on the kitchen wall. The wall is a guest-facing mirror, so the
+ * refresh is offered only when the caller wires it to the panel's refresh read;
+ * without that prop the day stays display-only.
  */
 export function CalendarPanelSection({
   block,
   now = new Date(),
+  onRefresh,
+  notices,
 }: {
   block: CalendarDayView | null;
   now?: Date;
+  onRefresh?: () => void | Promise<void>;
+  notices?: readonly string[];
 }) {
+  const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   if (!block) return null;
+
+  async function press() {
+    if (!onRefresh || refreshing) return;
+    setRefreshing(true);
+    setNotice(null);
+    try {
+      await onRefresh();
+    } catch {
+      setNotice('The calendars could not be refreshed just now.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   return (
     <section className="cal-panel" aria-label="The Calendar">
       <p className="label">Today</p>
-      <CalendarDayBody view={block} surface="ground" now={now} />
+      <CalendarDayBody
+        view={block}
+        surface="ground"
+        now={now}
+        onRefresh={onRefresh ? press : undefined}
+        refreshing={refreshing}
+      />
+      {notices && notices.length > 0 ? (
+        <div className="cal-panel-notices" role="status">
+          {notices.map((line) => <span key={line} className="cal-sync cal-sync-ground">{line}</span>)}
+        </div>
+      ) : null}
+      {notice ? <p className="cal-panel-refresh-notice" role="status">{notice}</p> : null}
     </section>
   );
 }

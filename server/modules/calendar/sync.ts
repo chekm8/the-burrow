@@ -16,11 +16,17 @@ import type { DB } from '../../db.ts';
 import {
   anyConfigured,
   feedConfig,
+  feedConfigs,
   feedRow,
+  feedRows,
   liveFeeds,
   missingClientMessage,
   pollMs,
+  selectedFeedConfig,
+  selectedFeedConfigs,
   seedFeeds,
+  seedSelectedFeeds,
+  viewFeeds,
 } from './feeds.ts';
 import {
   accessToken,
@@ -31,7 +37,7 @@ import {
   type GoogleEvent,
 } from './google.ts';
 import { dayOf, shiftDay, startOfDay, tz } from './time.ts';
-import { FEED_IDS, type CalendarFeedId } from './types.ts';
+import { FEED_IDS, type CalendarFeed, type CalendarFeedId } from './types.ts';
 import { keepWindow, missingTracked, type Fetched, type KeepInput } from './write/keep.ts';
 import { settleDue } from './write/settle.ts';
 
@@ -278,9 +284,29 @@ export function syncFeed(db: DB, feed: CalendarFeedId, at: number): Promise<Sync
   return job;
 }
 
+/**
+ * Refresh every feed that can actually be refreshed. The Keeper's per-feed
+ * button and this share one runner; a status corner's icon is one action for
+ * the whole mirror, not a promise about a single calendar.
+ *
+ * Only `connected` feeds are touched: a paused feed stays paused (pause is the
+ * Keeper's word), and a disconnected one stays a setup problem. Each feed's
+ * sync is already single-flight, so a double tap cannot stack Google calls.
+ */
+export async function syncAllFeeds(db: DB, at: number): Promise<CalendarFeed[]> {
+  const feeds = viewFeeds(db, at);
+  const targets = feeds.filter((feed) => feed.state === 'connected');
+  if (targets.length === 0) return feeds;
+  await Promise.all(targets.map((feed) => syncFeed(db, feed.id, at)));
+  return viewFeeds(db, Date.now());
+}
+
 async function runSync(db: DB, feed: CalendarFeedId, at: number): Promise<SyncOutcome> {
-  const config = feedConfig(feed);
-  if (!config.configured || !config.refreshToken || !config.calendarId) {
+  const config =
+    feed === 'family' || feed === 'work'
+      ? feedConfig(feed)
+      : selectedFeedConfig(db, feed);
+  if (!config || !config.configured || !config.refreshToken || !config.calendarId) {
     return { feed, result: 'dormant' };
   }
 
@@ -362,8 +388,14 @@ async function fetchMissing(db: DB, token: string, calendarId: string, items: Go
 
 /** Which feeds this tick should actually reach for. */
 export function dueFeeds(db: DB, at: number): CalendarFeedId[] {
-  return FEED_IDS.filter((id) => {
-    if (!feedConfig(id).configured) return false;
+  const ids = new Set<CalendarFeedId>(FEED_IDS);
+  for (const row of feedRows(db)) {
+    if (row.id !== 'family' && row.id !== 'work') ids.add(row.id);
+  }
+  return [...ids].filter((id) => {
+    const config =
+      id === 'family' || id === 'work' ? feedConfig(id) : selectedFeedConfig(db, id);
+    if (!config?.configured) return false;
     const row = feedRow(db, id);
     if (!row) return true;
     if (row.state === 'paused' || row.state === 'disconnected') return false;
@@ -375,10 +407,16 @@ export function dueFeeds(db: DB, at: number): CalendarFeedId[] {
 export async function tick(db: DB, at: number): Promise<SyncOutcome[]> {
   const outcomes: SyncOutcome[] = [];
   const due = new Set(dueFeeds(db, at));
-  for (const id of FEED_IDS) {
+  const ids = new Set<CalendarFeedId>(FEED_IDS);
+  for (const row of feedRows(db)) {
+    if (row.id !== 'family' && row.id !== 'work') ids.add(row.id);
+  }
+  for (const id of ids) {
     if (!due.has(id)) {
       const row = feedRow(db, id);
-      const result: SyncOutcome['result'] = !feedConfig(id).configured
+      const config =
+        id === 'family' || id === 'work' ? feedConfig(id) : selectedFeedConfig(db, id);
+      const result: SyncOutcome['result'] = !config?.configured
         ? 'dormant'
         : row?.state === 'paused'
           ? 'paused'
@@ -433,10 +471,14 @@ export function dormantReason(): string | null {
 
 export function startCalendar(db: DB): void {
   seedFeeds(db, Date.now());
+  seedSelectedFeeds(db, Date.now());
 
-  const dormant = dormantReason();
-  if (dormant) {
-    console.log(`The Calendar is dormant: ${dormant}`);
+  const configs = [...feedConfigs(), ...selectedFeedConfigs(db)];
+  const live = configs.filter((config) => config.configured && !!config.client);
+  if (live.length === 0) {
+    console.log(
+      `The Calendar is dormant — ${dormantReason() ?? 'neither the legacy feeds nor any selected calendar has a refresh token and OAuth client'}`,
+    );
     return;
   }
 
@@ -450,8 +492,6 @@ export function startCalendar(db: DB): void {
   const handle = setInterval(run, pollMs());
   (handle as unknown as { unref?: () => void }).unref?.();
   // The feeds that can actually sync, not merely the ones with credentials.
-  const feeds = liveFeeds()
-    .map(({ id }) => id)
-    .join(', ');
+  const feeds = live.map((config) => config.id).join(', ');
   console.log(`The Calendar is mirroring ${feeds} every ${Math.round(pollMs() / 1000)}s`);
 }

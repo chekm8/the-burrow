@@ -9,10 +9,10 @@
  *   1. there is exactly one non-GET request in this file, the refresh-token
  *      POST to `oauth2.googleapis.com/token`, and nothing else in the module
  *      but `write/writer.ts` names `googleapis` or calls a fetch at all;
- *   2. every calendar request is a GET against a URL built from `EVENTS_URL` or
- *      `PRIMARY_URL`, so there is no reachable path to `events.insert`,
- *      `events.update`, `events.patch`, `events.delete`, `events.move`,
- *      `events.import` or `quickAdd`;
+ *   2. every calendar request is a GET against a URL built from
+ *      `EVENTS_URL`, `PRIMARY_URL`, or `CALENDAR_LIST_URL`, so there is no
+ *      reachable path to `events.insert`, `events.update`, `events.patch`,
+ *      `events.delete`, `events.move`, `events.import` or `quickAdd`;
  *   3. the grant itself is checked on every token refresh: the response must
  *      name `calendar.readonly` and must NOT name `calendar` or
  *      `calendar.events`, and a token that could write flips the feed to
@@ -25,6 +25,8 @@ export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
 export const EVENTS_URL = `${CALENDAR_API}/calendars`;
 export const PRIMARY_URL = `${CALENDAR_API}/calendars/primary`;
+export const CALENDAR_LIST_URL = `${CALENDAR_API}/users/me/calendarList`;
+export const CALENDAR_COLORS_URL = `${CALENDAR_API}/colors`;
 
 /** The one scope this module is allowed to hold. */
 export const READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
@@ -97,6 +99,79 @@ export class GoogleError extends Error {
 }
 
 /** One instance as Google's `events.list` sends it. */
+/** One entry from `calendarList.list`, including calendars the account shares with it. */
+export type GoogleCalendar = {
+  id: string;
+  summary?: string;
+  description?: string;
+  timeZone?: string;
+  location?: string;
+  colorId?: string;
+  backgroundColor?: string;
+  foregroundColor?: string;
+  summaryOverride?: string;
+  kind?: string;
+  etag?: string;
+  selfLink?: string;
+  accessRole?: string;
+  primary?: boolean;
+  organizer?: { email?: string; displayName?: string };
+  source?: { type?: string; url?: string };
+};
+
+export type GoogleColorDefinition = { background: string; foreground: string };
+
+/** The calendar color palette, keyed by the colorId a calendarList entry uses. */
+export type GoogleCalendarColors = Record<string, GoogleColorDefinition>;
+
+export async function listCalendarColors(token: string): Promise<GoogleCalendarColors> {
+  const { ok, status, body } = await request(CALENDAR_COLORS_URL, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  if (!ok) {
+    if (retryable(status)) throw new GoogleError('retry', `Google is busy (${status})`, status);
+    throw new GoogleError('other', `Google returned ${status} for the color palette`, status);
+  }
+  const calendar = (body as { calendar?: Record<string, Partial<GoogleColorDefinition>> }).calendar;
+  if (!calendar || typeof calendar !== 'object') return {};
+  const out: GoogleCalendarColors = {};
+  for (const [id, definition] of Object.entries(calendar)) {
+    if (!definition || typeof definition !== 'object') continue;
+    if (typeof definition.background !== 'string') continue;
+    out[id] = {
+      background: definition.background,
+      foreground: typeof definition.foreground === 'string' ? definition.foreground : '',
+    };
+  }
+  return out;
+}
+
+export async function listCalendars(token: string): Promise<GoogleCalendar[]> {
+  let nextPageToken: string | undefined;
+  const all: GoogleCalendar[] = [];
+  for (let page = 0; page < 40; page += 1) {
+    const query = new URLSearchParams({ maxResults: '250' });
+    if (nextPageToken) query.set('pageToken', nextPageToken);
+    const { ok, status, body } = await request(`${CALENDAR_LIST_URL}?${query}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (!ok) {
+      if (retryable(status)) throw new GoogleError('retry', `Google is busy (${status})`, status);
+      throw new GoogleError('other', `Google returned ${status} for the calendar list`, status);
+    }
+    const items = body.items;
+    if (!Array.isArray(items)) throw new GoogleError('other', 'Google returned no calendar list');
+    for (const raw of items) {
+      if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || raw.id === '') continue;
+      all.push({ ...(raw as Record<string, unknown>), id: raw.id } as GoogleCalendar);
+    }
+    const next = body.nextPageToken;
+    if (typeof next !== 'string' || next === '') break;
+    nextPageToken = next;
+  }
+  return all;
+}
+
 export type GoogleEvent = {
   id?: string;
   status?: string;

@@ -24,14 +24,16 @@
 import type { DB } from '../../db.ts';
 import { badRequest, json } from '../../lib/http.ts';
 import { firstPanelAnswer } from '../../lib/lane-seams.ts';
+import { inNets } from '../../lib/nets.ts';
 import type { PanelApiCtx } from '../../module.ts';
 import * as week from './week.ts';
 import * as wallWrite from './write/index.ts';
-import { anyStale, familyWorkLabel, forFamily, syncedAt, viewFeeds } from './feeds.ts';
-import { syncWindow } from './sync.ts';
+import { anyStale, calendarPeopleNames, ensureFeeds, familyWorkLabel, forFamily, syncedAt, viewFeeds } from './feeds.ts';
+import { syncAllFeeds, syncWindow } from './sync.ts';
 import { dayOf, shiftDay, tz } from './time.ts';
 import type { CalendarEvent, WallCalendarMonth, WallMonthEvent } from './types.ts';
-import { eventsBetween } from './view.ts';
+import { eventsBetween, stateView } from './view.ts';
+import { panelColorMode } from './write/store.ts';
 import { demoCalendarFeeds, isCalendarDemo } from '../../demo/index.ts';
 
 /** The wall's viewer, as `server/app.ts` names it when it builds `/api/panel`. */
@@ -75,6 +77,10 @@ function wallEvent(event: CalendarEvent): WallMonthEvent {
     days: event.days,
     start_label: event.start_label,
     end_label: event.end_label,
+    // The panel's color stripes need the same fields the Today block carries; the default theme ignores them.
+    ...(event.color !== undefined ? { color: event.color } : {}),
+    ...(event.color_source !== undefined ? { color_source: event.color_source } : {}),
+    ...(event.default_color !== undefined ? { default_color: event.default_color } : {}),
     // Who added it at the wall, only when the Today block carries it too (lane H, `wall-events.ts`).
     ...(event.added_by !== undefined ? { added_by: event.added_by } : {}),
   };
@@ -93,6 +99,7 @@ export function wallMonth(db: DB, requested: string | null, at: number): WallCal
   const keptMonth = month >= kept.from.slice(0, 7) && month <= kept.to.slice(0, 7);
   const workLabel = familyWorkLabel(db, WALL_VIEWER);
   const feeds = isCalendarDemo(db) ? demoCalendarFeeds(at, workLabel) : forFamily(db, viewFeeds(db, at), WALL_VIEWER);
+  const calendar_people = calendarPeopleNames(db, feeds.map((feed) => feed.id));
   return {
     month,
     today,
@@ -105,6 +112,8 @@ export function wallMonth(db: DB, requested: string | null, at: number): WallCal
     synced_at: syncedAt(feeds),
     stale: anyStale(feeds),
     feeds,
+    panel_color_mode: panelColorMode(db),
+    calendar_people,
   };
 }
 
@@ -121,7 +130,25 @@ function monthPanelApi(ctx: PanelApiCtx): Response | null {
  * A-R1). With the lanes off the month is the only one, and anything else under
  * `/api/panel/m/calendar/` is a 404.
  */
+/**
+ * The wall's refresh: a POST on the LAN-only panel API, so the kitchen (or
+ * anyone already on the house network) can pull the mirror now instead of
+ * waiting for the poll. It reads the external calendars and replaces the local
+ * mirror; it writes nothing to Google. The app's own `/api/m/calendar/refresh`
+ * is the member-facing door with its normal scope checks.
+ */
+async function refreshPanelApi(ctx: PanelApiCtx): Promise<Response | null> {
+  if (ctx.method !== 'POST' || ctx.subPath !== '/refresh') return null;
+  // The wall's read is login-free by design, but a write is not: the house network only.
+  if (!inNets(ctx.ip, process.env.BURROW_WALL_NETS ?? '127.0.0.1,::1')) return json({ error: 'not on the house network' }, { status: 403 });
+  const at = Date.now();
+  ensureFeeds(ctx.db, at);
+  await syncAllFeeds(ctx.db, at);
+  return json(stateView(ctx.db, Date.now(), { viewerId: WALL_VIEWER }));
+}
+
 export function calendarPanelApi(ctx: PanelApiCtx): Promise<Response | null> {
+  if (ctx.method === 'POST' && ctx.subPath === '/refresh') return refreshPanelApi(ctx);
   return firstPanelAnswer(ctx, monthPanelApi, [
     [week, week.weekPanelApi],
     [wallWrite, wallWrite.writePanelApi],

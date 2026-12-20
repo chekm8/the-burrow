@@ -1,13 +1,15 @@
--- The Calendar: a READ-ONLY mirror of two Google calendars.
+-- The Calendar: a READ-ONLY mirror of Google calendars, plus the admin's
+-- selection of which calendars appear and who each is for.
 --
--- Nothing here is family content. Every row is a copy of something Google holds
+-- Nothing in the mirror is family content. Every row is a copy of something Google holds
 -- and can hand back on the next sync, which is why both tables are named in
 -- `NOT_IN_THE_EXPORT` — a durable export of Alex's work titles would put his
 -- business day in a git repository forever, and re-syncing costs one HTTP call.
 
 CREATE TABLE calendar_feeds (
-  -- 'family' is the shared house calendar; 'work' is bound to one person.
-  id TEXT PRIMARY KEY CHECK (id IN ('family', 'work')),
+  -- 'family'/'work' are the legacy feeds; a selected Google calendar uses its
+  -- own calendar id (migration 005 widens the old CHECK for existing databases).
+  id TEXT PRIMARY KEY,
   person_id TEXT REFERENCES users(id),
   label TEXT NOT NULL,
   account_email TEXT,

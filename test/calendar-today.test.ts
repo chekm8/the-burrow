@@ -190,6 +190,94 @@ function panelHtml(block: CalendarDayView | null, now: Date = NOW): string {
   );
 }
 
+function panelRefreshHtml(
+  block: CalendarDayView,
+  onRefresh: () => void | Promise<void>,
+  now: Date = NOW,
+): string {
+  return renderToStaticMarkup(
+    createElement(CalendarPanelSection, { block, now, onRefresh }),
+  );
+}
+
+function panelBodyHtml(
+  view: CalendarDayView,
+  onRefresh: () => void | Promise<void>,
+  refreshing = false,
+  now: Date = NOW,
+): string {
+  return renderToStaticMarkup(
+    createElement(CalendarDayBody, { view, surface: 'ground', now, onRefresh, refreshing }),
+  );
+}
+
+test('THE DAY’s calendar panel offers a labelled refresh next to the last-checked line', () => {
+  const withHandler = panelRefreshHtml(DAY, NOOP);
+  expect(withHandler).toContain('data-cal-refresh-sync="true"');
+  expect(withHandler).toContain('Refresh now');
+  expect(withHandler).toContain('Refresh calendars now');
+  // The control sits after the freshness line in the panel, not on the page chrome.
+  expect(withHandler.indexOf('synced')).toBeLessThan(withHandler.indexOf('data-cal-refresh-sync'));
+
+  const busy = panelBodyHtml(DAY, NOOP, true);
+  expect(busy).toContain('Refreshing…');
+  expect(busy).toContain('aria-busy="true"');
+  expect(busy).toContain('disabled');
+
+  const noHandler = panelHtml(DAY);
+  expect(noHandler).not.toContain('data-cal-refresh-sync');
+
+  const paused = panelRefreshHtml(
+    { ...DAY, feeds: DAY.feeds.map((feed) => ({ ...feed, state: 'paused' as const })) },
+    NOOP,
+  );
+  expect(paused).not.toContain('data-cal-refresh-sync');
+
+  const disconnected = panelRefreshHtml(
+    { ...DAY, feeds: DAY.feeds.map((feed) => ({ ...feed, state: 'disconnected' as const })) },
+    NOOP,
+  );
+  expect(disconnected).not.toContain('data-cal-refresh-sync');
+});
+
+test('the home Today card gets a refresh button only when a calendar can be refreshed', () => {
+  const house = (view: CalendarDayView, extra: Record<string, unknown> = {}) => renderToStaticMarkup(
+    createElement(HomeHouse, {
+      calendar: view,
+      telly: null,
+      tellyHref: '/telly',
+      go: NOOP,
+      now: NOW,
+      ...extra,
+    }),
+  );
+
+  const fresh = house(DAY, { onRefreshCalendar: NOOP });
+  expect(fresh).toContain('home-hrow-main');
+  expect(fresh).toContain('home-cal-refresh');
+  expect(fresh).toContain('Refresh calendars now');
+  expect(fresh.indexOf('home-hrow-main')).toBeLessThan(fresh.indexOf('home-cal-refresh'));
+
+  const noHandler = house(DAY);
+  expect(noHandler).not.toContain('home-cal-refresh');
+
+  const paused = house(
+    { ...DAY, feeds: DAY.feeds.map((feed) => ({ ...feed, state: 'paused' as const })) },
+    { onRefreshCalendar: NOOP },
+  );
+  expect(paused).not.toContain('home-cal-refresh');
+
+  const busy = house(DAY, { onRefreshCalendar: NOOP, refreshingCalendar: true });
+  expect(busy).toContain('Refreshing calendars');
+  expect(busy).toContain('disabled');
+
+  const failed = house(DAY, {
+    onRefreshCalendar: NOOP,
+    refreshCalendarFailed: true,
+  });
+  expect(failed).toContain('The calendars could not be refreshed just now.');
+});
+
 const BREAD_WIDGET: DevotionsWidget = {
   plan: 'A Proverb a Day',
   display: 'Proverbs 3',
@@ -254,9 +342,20 @@ describe('The Calendar · today on the home screen, the pill, and the kitchen pa
     expect(html).toContain('Nora turns nine');
     expect(html).toContain('Soccer practice');
     expect(html).toContain('ThreatLocker sync');
-    expect(html.indexOf('Nora turns nine')).toBeLessThan(html.indexOf('ThreatLocker sync'));
+    // Groups follow the server's feed order (family, work), so the family
+    // group's all-day and timed rows come before the work group's row. Inside
+    // a group, all-day still leads timed.
     expect(html.indexOf('Nora turns nine')).toBeLessThan(html.indexOf('Soccer practice'));
-    expect(html.indexOf('ThreatLocker sync')).toBeLessThan(html.indexOf('Soccer practice'));
+    expect(html.indexOf('Soccer practice')).toBeLessThan(html.indexOf('ThreatLocker sync'));
+    expect(html.match(/data-cal-group="/g) ?? []).toHaveLength(2);
+    expect(html).toContain('data-cal-group="family"');
+    expect(html).toContain('data-cal-group="work"');
+    expect(html).toContain('cal-group-label">Family<');
+    expect(html).toContain('cal-group-label">Dad · work<');
+    expect(html).toContain('data-cal-expanded="true"');
+    expect(html.indexOf('data-cal-group="family"')).toBeLessThan(
+      html.indexOf('data-cal-group="work"'),
+    );
 
     // Feed ink is carried on the element, and only the work event names its feed.
     expect(html).toContain('data-cal-feed="family"');
@@ -264,7 +363,10 @@ describe('The Calendar · today on the home screen, the pill, and the kitchen pa
     expect(html.match(/data-cal-feed="family"/g) ?? []).toHaveLength(2);
     expect(html.match(/data-cal-feed="work"/g) ?? []).toHaveLength(1);
     expect(html).toContain('Dad · work');
-    expect(html.match(/cal-feed-label/g) ?? []).toHaveLength(1);
+    // Every event carries its own feed label now, not just the work feed's;
+    // the group header repeats the calendar name for orientation.
+    expect(html.match(/cal-feed-label/g) ?? []).toHaveLength(3);
+    expect(html).toContain('>Family<');
 
     // Clock labels are the server's; an all-day event says so instead.
     expect(html).toContain('>2:00 PM<');
@@ -284,6 +386,9 @@ describe('The Calendar · today on the home screen, the pill, and the kitchen pa
     // A read-only mirror: nothing on this row is a control of its own.
     expect(html).not.toContain('<input');
     expect(html).not.toContain('type="checkbox"');
+    // The house row is one button, so its groups stay expanded rather than
+    // nesting a summary inside the row's control.
+    expect(html).not.toContain('<details');
     expect(html.match(/<button/g) ?? []).toHaveLength(1);
   });
 
@@ -410,9 +515,11 @@ describe('The Calendar · today on the home screen, the pill, and the kitchen pa
     expect(wall.indexOf('Dad is busy until 3:00 PM')).toBeLessThan(
       wall.indexOf('Nora turns nine'),
     );
-    // Display only. The wall has no login, so it gains no control.
+    // Display only. The wall has no login, so it gains no control and no
+    // collapsible summary; its groups render expanded.
     expect(wall).not.toContain('<button');
     expect(wall).not.toContain('<input');
+    expect(wall).not.toContain('<details');
     expect(wall).not.toContain('data-href');
 
     expect(emptyWall).toContain('Nothing on the calendar today');
@@ -518,13 +625,13 @@ describe('The Calendar · today on the home screen, the pill, and the kitchen pa
 
     // One responsive tree since 2026-09-26: the day is the first row of the
     // house card, drawn by the same body the wall uses.
-    expect(homeSource.match(/calendar=\{widgets\.calendar \?\? null\}/g) ?? []).toHaveLength(1);
+    expect(homeSource.match(/calendar=\{calendar\}/g) ?? []).toHaveLength(1);
     expect(homeSource.match(/<CalendarDayBody view=\{calendar\} surface="card"/g) ?? []).toHaveLength(1);
     expect(homeSource.indexOf('<CalendarDayBody')).toBeLessThan(homeSource.indexOf('<PensieveHomeRow'));
     expect(homeSource).not.toContain('Rooms</span>');
 
     expect(panelSource.match(/<CalendarPanelSection\b/g) ?? []).toHaveLength(1);
-    expect(panelSource).toContain('<CalendarPanelSection block={blocks.calendar} now={now} />');
+    expect(panelSource).toMatch(/<CalendarPanelSection\s+block=\{blocks\.calendar\}\s+now=\{now\}\s+onRefresh=\{onRefresh\}\s+notices=\{unsure\?\.notices\}\s*\/>/);
     expect(homeBoardSource).toContain('<TodayCard calendar={blocks?.calendar} now={now} />');
     // It refreshes on the panel's existing minute cadence, not a second timer:
     // the shell's reader is the only one that reads /api/panel.

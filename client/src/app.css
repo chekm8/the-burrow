@@ -93,7 +93,8 @@ body {
 
 /* ---------------- chrome ---------------- */
 
-.masthead { text-align: center; padding: 22px 16px 12px; }
+.masthead { position: relative; text-align: center; padding: 22px 16px 12px; }
+.masthead-action { position: absolute; top: 18px; right: 16px; display: flex; align-items: center; }
 
 .wordmark {
   font-family: var(--display);

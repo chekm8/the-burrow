@@ -150,11 +150,13 @@ describe('The Calendar on glass', () => {
 
   test('seven columns clear 44px on a 320px phone by arithmetic, not by hope', () => {
     const css = source('client/src/calendar.css');
-    const narrowStart = css.indexOf('@media (max-width: 430px) {');
-    const narrowEnd = css.indexOf('\n}', narrowStart);
-    const narrow = css.slice(narrowStart, narrowEnd);
+    // There can be more than one narrow lane (keeper tabs, then the grid); the
+    // rule is that the calendar's own narrow rules all live in a 430px block,
+    // not that only the first one does.
+    const narrow = [...css.matchAll(/@media \(max-width: 430px\) \{([\s\S]*?)\n\}/g)]
+      .map((match) => match[1])
+      .join('\n');
 
-    expect(narrowStart).toBeGreaterThanOrEqual(0);
     expect(narrow.length).toBeGreaterThan(0);
     // 320 − 8px of rail − 2px of grid border = 310; 310 / 7 = 44.28.
     expect(narrow).toMatch(/\.cal-stack\s*\{\s*padding:\s*0 var\(--sp-1\);/);

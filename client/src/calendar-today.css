@@ -29,7 +29,7 @@
   display: block;
   min-width: 0;
   width: 100%;
-  margin: 0;
+  margin: 0 0 var(--sp-1);
   font-family: var(--display);
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -182,6 +182,46 @@
   letter-spacing: .04em;
 }
 
+/* THE DAY's calendar is interactive for refresh; keep the control on the
+   room's 20px floor and above the wall's 44px touch floor. */
+.panel .cal-sync {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.panel .cal-sync-refresh {
+  min-height: 44px;
+  min-width: 132px;
+  padding: 0 16px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--bg-2);
+  color: var(--on-bg);
+  font-family: inherit;
+  font-size: 20px;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.panel .cal-sync-refresh:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.panel .cal-sync-refresh:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.panel .cal-panel-notices {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+}
+.panel .cal-panel-refresh-notice {
+  color: var(--on-accent);
+  font-size: 20px;
+}
+
 /* ---------------- the kitchen wall ---------------- */
 
 .panel .cal-panel {
@@ -209,6 +249,100 @@
 
 .panel .cal-panel .cal-event {
   justify-content: center;
+}
+
+/* ---------------- grouped calendars ---------------- */
+.cal-groups {
+  display: grid;
+  gap: var(--sp-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.cal-group {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.cal-group-head,
+.cal-group-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: 32px;
+}
+
+.cal-group-summary {
+  padding: 2px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.cal-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cal-group-summary::before {
+  content: '▸';
+  flex: none;
+  color: var(--ink-2);
+  font-size: .85em;
+}
+
+.cal-group[open] > .cal-group-summary::before {
+  content: '▾';
+}
+
+.cal-group-label {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 11px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.cal-group-count {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-group-events {
+  display: grid;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.panel .cal-panel .cal-groups {
+  gap: var(--sp-4);
+  max-width: 760px;
+}
+
+.panel .cal-panel .cal-group-head,
+.panel .cal-panel .cal-group-summary {
+  justify-content: center;
+  min-height: 44px;
+}
+
+.panel .cal-panel .cal-group-label {
+  color: var(--on-bg-2);
+  font-size: 13px;
+}
+
+.panel .cal-panel .cal-group-count {
+  color: var(--on-bg-3);
+  font-size: 13px;
+}
+
+.panel .cal-panel .cal-group-summary::before,
+.panel .cal-panel .cal-group[open] > .cal-group-summary::before {
+  color: var(--on-bg-2);
 }
 
 /* ---------------- phones ----------------

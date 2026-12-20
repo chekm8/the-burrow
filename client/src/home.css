@@ -214,7 +214,9 @@
   text-align: left;
 }
 button.home-row:focus-visible,
-button.home-hrow:focus-visible {
+button.home-hrow:focus-visible,
+button.home-hrow-main:focus-visible,
+button.home-cal-refresh:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -3px;
 }
@@ -303,15 +305,61 @@ button.home-hrow:focus-visible {
   gap: var(--sp-4);
   width: 100%;
   min-height: 44px;
+  color: var(--ink);
+  font-size: 15px;
+  touch-action: manipulation;
+}
+button.home-hrow {
   padding: var(--sp-3) var(--sp-4);
   cursor: pointer;
-  touch-action: manipulation;
   background-color: transparent;
   border: 0;
-  color: var(--ink);
   font-family: var(--body);
   font-size: 15px;
   text-align: left;
+}
+.home-hrow-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  cursor: pointer;
+  background-color: transparent;
+  border: 0;
+  font-family: var(--body);
+  font-size: 15px;
+  text-align: left;
+}
+.home-cal-refresh {
+  flex: none;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -12px -10px 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background-color: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.home-cal-refresh:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.home-cal-refresh:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.home-cal-refresh .i { width: 20px; height: 20px; }
+.home-cal-refresh-note {
+  margin: 0 0 var(--sp-2) calc(64px + var(--sp-4));
+  color: var(--ink-2);
+  font-size: 13px;
 }
 .home-hrow + .home-hrow { border-top: 1px solid var(--line-soft); }
 

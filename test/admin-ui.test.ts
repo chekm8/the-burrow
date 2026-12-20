@@ -215,7 +215,8 @@ describe('keeper desk client policy', () => {
     expect(adminSource).not.toContain('auth_kind ===');
     expect(adminSource).not.toContain('<option value="pin">');
     expect(adminSource).not.toContain('secret number');
-    expect(adminSource).not.toContain('PIN');
+    // The task wall legitimately has a PIN; no *sign-in* control may use one.
+    expect(adminSource).not.toMatch(/sign[ -]?in[^\n]{0,80}PIN/i);
   });
 
   test('stale cross-person responses and one-time reveals are structurally guarded', () => {

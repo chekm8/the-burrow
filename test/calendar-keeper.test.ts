@@ -13,6 +13,9 @@ import {
 } from '../server/modules/calendar/google.ts';
 import { feedRow, seedFeeds } from '../server/modules/calendar/feeds.ts';
 import { seedUsers, userId } from '../server/seed.ts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { FeedRow } from '../client/src/screens/CalendarKeeper.tsx';
 
 const NOW = Date.parse('2026-08-29T19:00:00Z');
 
@@ -159,6 +162,75 @@ describe("the Keeper's three switches", () => {
     expect(auditRows(app)).toEqual([
       { actor: `user:${userId('Alex')}`, action: 'calendar.feed.sync', target: 'work' },
     ]);
+    app.db.close();
+  });
+
+  test('the Keeper shows a refresh button only on a connected calendar', () => {
+  const base = {
+    id: 'family' as const,
+    label: 'Family',
+    person: null,
+    account_email: 'alex@example.com',
+    last_synced_at: new Date(NOW - 60_000).toISOString(),
+    last_error: null,
+    stale: false,
+  };
+  const connected = renderToStaticMarkup(
+    createElement(FeedRow, {
+      id: 'family',
+      feed: { ...base, state: 'connected' },
+      now: new Date(NOW),
+      tz: 'America/Chicago',
+      pending: null,
+      onAction: () => {},
+    }),
+  );
+  expect(connected).toContain('cal-keeper-refresh');
+  expect(connected).toContain('Refresh Family now');
+
+  const paused = renderToStaticMarkup(
+    createElement(FeedRow, {
+      id: 'family',
+      feed: { ...base, state: 'paused' },
+      now: new Date(NOW),
+      tz: 'America/Chicago',
+      pending: null,
+      onAction: () => {},
+    }),
+  );
+  expect(paused).not.toContain('cal-keeper-refresh');
+});
+
+test('refresh pulls every connected feed now and is open to a family member', async () => {
+    const app = freshApp();
+    const admin = sessionFor(app, 'Alex');
+    const member = sessionFor(app, 'Maya');
+    fixtureGoogle([meeting]);
+    await post(app, '/api/m/calendar/feeds/family/sync', admin);
+    await post(app, '/api/m/calendar/feeds/work/sync', admin);
+    expect(
+      app.db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM calendar_events').get()!.n,
+    ).toBe(2);
+
+    const second = {
+      ...meeting,
+      id: 'evt_second',
+      summary: 'Second call',
+      start: { dateTime: '2026-08-30T13:30:00-05:00', timeZone: 'America/Chicago' },
+      end: { dateTime: '2026-08-30T14:30:00-05:00', timeZone: 'America/Chicago' },
+    };
+    fixtureGoogle([meeting, second]);
+    const res = await post(app, '/api/m/calendar/refresh', member);
+    expect(res.status).toBe(200);
+    const state = await res.json();
+    expect(state.feeds.map((feed: { id: string }) => feed.id).sort()).toEqual(['family', 'work']);
+    expect(state.feeds.every((feed: { state: string }) => feed.state === 'connected')).toBe(true);
+    expect(
+      app.db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM calendar_events').get()!.n,
+    ).toBe(4);
+    expect(
+      app.db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM calendar_events WHERE title = 'Second call'").get()!.n,
+    ).toBe(2);
     app.db.close();
   });
 

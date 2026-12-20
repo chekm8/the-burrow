@@ -17,6 +17,8 @@ import { HOUSE_TZ, houseDay } from './header.ts';
 export type TodayRowKind = 'allday' | 'past' | 'next' | 'later';
 export type TodayRow = {
   id: string;
+  /** Effective calendar color, when the panel is set to inherit it. */
+  color?: string | null;
   kind: TodayRowKind;
   /** "All day", or the event's clock label ("6:30 PM"); empty when the server sent none. */
   time: string;
@@ -128,6 +130,7 @@ export function todayCard(
     const flag = kind === 'next' ? (started ? 'Happening now' : 'Next up') : null;
     return {
       id: event.id,
+      color: event.color ?? null,
       kind,
       time: kind === 'allday' ? 'All day' : kind === 'later' && started ? 'Now' : event.start_label ?? '',
       title: event.title,

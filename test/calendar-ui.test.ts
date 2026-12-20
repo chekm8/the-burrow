@@ -5,11 +5,17 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MOBILE_PINNED_HREFS } from '../client/src/App.tsx';
 import type {
+  AdminPerson,
+  CalendarAdminState,
+  CalendarDayView,
   CalendarEvent,
   CalendarFeed,
+  CalendarPill,
   CalendarRange,
   CalendarState,
 } from '../client/src/api.ts';
+import { CalendarDayBody } from '../client/src/screens/CalendarToday.tsx';
+import { calendarDayGroups } from '../client/src/calendarGroups.ts';
 import {
   CalendarView,
   calendarSync,
@@ -21,9 +27,11 @@ import {
   sortEvents,
   todayIn,
 } from '../client/src/screens/Calendar.tsx';
+import { calendarCanRefresh } from '../client/src/api.ts';
 import {
   CALENDAR_DROP_IN,
   CalendarKeeperView,
+  CalendarManageView,
   actionsFor,
   applyFeed,
   canOpenCalendarKeeper,
@@ -62,6 +70,17 @@ const WORK: CalendarFeed = {
   person: { id: 'usr_alex', name: 'Dad' },
   state: 'connected',
   account_email: 'alex@example.com',
+  last_synced_at: '2026-11-05T14:56:00.000Z',
+  last_error: null,
+  stale: false,
+};
+
+const MOM: CalendarFeed = {
+  id: 'shared',
+  label: 'Mom',
+  person: null,
+  state: 'connected',
+  account_email: 'mom@example.com',
   last_synced_at: '2026-11-05T14:56:00.000Z',
   last_error: null,
   stale: false,
@@ -159,6 +178,8 @@ function monthHtml(range: CalendarRange | null, over: Partial<{
   selected: string | null;
   reachable: boolean;
   keeper: boolean;
+  onRefresh?: () => void;
+  refreshing?: boolean;
 }> = {}): string {
   return renderToStaticMarkup(
     createElement(CalendarView, {
@@ -173,6 +194,8 @@ function monthHtml(range: CalendarRange | null, over: Partial<{
       onOpenDay: NOOP,
       onCloseDay: NOOP,
       onKeeper: NOOP,
+      onRefresh: over.onRefresh,
+      refreshing: over.refreshing,
     }),
   );
 }
@@ -207,6 +230,146 @@ function keeperState(feeds: CalendarFeed[]): CalendarState {
     stale_after_ms: 7_200_000,
   };
 }
+
+describe('The Calendar — the day view', () => {
+  test('one pill per calendar, and duplicate events stay labeled by their feed', () => {
+    const home: CalendarPill = {
+      kind: 'busy',
+      label: 'Home',
+      until: '2026-11-05T21:30:00.000Z',
+      until_label: '3:30 PM',
+      text: 'Home is busy until 3:30 PM',
+    };
+    const mom: CalendarPill = {
+      kind: 'free',
+      label: 'Mom',
+      until: null,
+      until_label: null,
+      text: 'Mom is free',
+    };
+    const homeFeed: CalendarFeed = {
+      id: 'primary',
+      label: 'Home',
+      person: null,
+      state: 'connected',
+      account_email: 'alex@example.com',
+      last_synced_at: '2026-11-05T14:56:00.000Z',
+      last_error: null,
+      stale: false,
+    };
+    const momFeed: CalendarFeed = {
+      id: 'shared',
+      label: 'Mom',
+      person: null,
+      state: 'connected',
+      account_email: 'mom@example.com',
+      last_synced_at: '2026-11-05T14:56:00.000Z',
+      last_error: null,
+      stale: false,
+    };
+    const duplicate = (feed: string, id: string): CalendarEvent => ({
+      id: `${feed}:${id}`,
+      feed,
+      title: 'Duplicate',
+      location: null,
+      all_day: false,
+      start: '2026-11-05T16:00:00.000Z',
+      end: '2026-11-05T17:00:00.000Z',
+      start_date: null,
+      end_date: null,
+      days: ['2026-11-05'],
+      start_label: '10:00 AM',
+      end_label: '11:00 AM',
+    });
+    const view: CalendarDayView = {
+      date: '2026-11-05',
+      events: [duplicate('primary', 'home'), duplicate('shared', 'mom')],
+      pill: home,
+      pills: [home, mom],
+      synced_at: '2026-11-05T14:56:00.000Z',
+      stale: false,
+      feeds: [homeFeed, momFeed],
+    };
+
+    const html = renderToStaticMarkup(
+      createElement(CalendarDayBody, { view, surface: 'card', now: NOW }),
+    );
+
+    expect(html.match(/class="cal-pill /g)).toHaveLength(2);
+    expect(html.match(/data-cal-pill="busy"/g)).toHaveLength(1);
+    expect(html.match(/data-cal-pill="free"/g)).toHaveLength(1);
+    expect(html.match(/data-cal-feed="primary"/g)).toHaveLength(1);
+    expect(html.match(/data-cal-feed="shared"/g)).toHaveLength(1);
+    expect(html.match(/data-cal-group="/g) ?? []).toHaveLength(2);
+    expect(html).toContain('data-cal-group="primary"');
+    expect(html).toContain('data-cal-group="shared"');
+    expect(html.match(/Duplicate/g)).toHaveLength(2); // one per calendar, not merged
+    expect(html).toContain('>Home<');
+    expect(html).toContain('>Mom<');
+  });
+
+  test('the day body renders every usable calendar pill, including work', () => {
+    const home: CalendarPill = {
+      kind: 'busy',
+      label: 'Home',
+      until: '2026-11-05T21:30:00.000Z',
+      until_label: '3:30 PM',
+      text: 'Home is busy until 3:30 PM',
+    };
+    const mom: CalendarPill = {
+      kind: 'free',
+      label: 'Mom',
+      until: null,
+      until_label: null,
+      text: 'Mom is free',
+    };
+    const work: CalendarPill = {
+      kind: 'busy',
+      label: 'Dad · work',
+      until: '2026-11-05T22:00:00.000Z',
+      until_label: '4:00 PM',
+      text: 'Dad · work is busy until 4:00 PM',
+    };
+    const homeFeed: CalendarFeed = {
+      id: 'primary',
+      label: 'Home',
+      person: null,
+      state: 'connected',
+      account_email: 'alex@example.com',
+      last_synced_at: '2026-11-05T14:56:00.000Z',
+      last_error: null,
+      stale: false,
+    };
+    const momFeed: CalendarFeed = {
+      id: 'shared',
+      label: 'Mom',
+      person: null,
+      state: 'connected',
+      account_email: 'mom@example.com',
+      last_synced_at: '2026-11-05T14:56:00.000Z',
+      last_error: null,
+      stale: false,
+    };
+    const view: CalendarDayView = {
+      date: '2026-11-05',
+      events: [],
+      pill: work,
+      pills: [home, mom, work],
+      synced_at: '2026-11-05T14:56:00.000Z',
+      stale: false,
+      feeds: [homeFeed, momFeed, WORK],
+    };
+
+    const html = renderToStaticMarkup(
+      createElement(CalendarDayBody, { view, surface: 'card', now: NOW }),
+    );
+
+    expect(html.match(/class="cal-pill /g)).toHaveLength(3);
+    expect(html).toContain('>Home is busy until 3:30 PM<');
+    expect(html).toContain('>Mom is free<');
+    expect(html).toContain('>Dad · work is busy until 4:00 PM<');
+  });
+});
 
 describe('The Calendar — the month page', () => {
   test('November 2026 opens as a Sunday-first grid of whole weeks, today marked', () => {
@@ -283,7 +446,43 @@ describe('The Calendar — the month page', () => {
     expect(html).toContain('>Dad · work</span>');
   });
 
-  test('a work title is printed exactly as it arrived — no filter, no redaction', () => {
+  test('a selected calendar prints its label in chips and the day detail', () => {
+  const momFeed: CalendarFeed = {
+    id: 'shared',
+    label: 'Mom',
+    person: null,
+    state: 'connected',
+    account_email: 'mom@example.com',
+    last_synced_at: '2026-11-05T14:56:00.000Z',
+    last_error: null,
+    stale: false,
+  };
+  const sharedEvent: CalendarEvent = {
+    id: 'shared:mom-call',
+    feed: 'shared',
+    title: 'Mom call',
+    location: 'Phone',
+    all_day: false,
+    start: '2026-11-05T16:00:00.000Z',
+    end: '2026-11-05T17:00:00.000Z',
+    start_date: null,
+    end_date: null,
+    days: ['2026-11-05'],
+    start_label: '10:00 AM',
+    end_label: '11:00 AM',
+  };
+  const range: CalendarRange = {
+    ...RANGE,
+    events: [...RANGE.events, sharedEvent],
+    feeds: [...RANGE.feeds, momFeed],
+  };
+  const html = monthHtml(range, { selected: '2026-11-05' });
+
+  expect(html).toContain('>Mom · </span>');
+  expect(html).toContain('>Mom call<');
+});
+
+test('a work title is printed exactly as it arrived — no filter, no redaction', () => {
     const html = monthHtml(RANGE, { selected: '2026-11-01' });
     const files = ['client/src/screens/Calendar.tsx', 'client/src/screens/CalendarKeeper.tsx'];
     const sources = files.map((path) => ({ path, content: source(path) }));
@@ -330,7 +529,41 @@ describe('The Calendar — the month page', () => {
     expect(eventTimeLabel(EVENTS[0]!)).toBe('2:00 PM – 3:00 PM');
   });
 
-  test('the day detail only exists when a day is open', () => {
+  test('opening a day groups its events by calendar and starts every group expanded', () => {
+  const familyDetail: CalendarEvent = {
+    id: 'family:planning',
+    feed: 'family',
+    title: 'Family planning',
+    location: 'Kitchen',
+    all_day: false,
+    start: '2026-11-05T15:00:00.000Z',
+    end: '2026-11-05T16:00:00.000Z',
+    start_date: null,
+    end_date: null,
+    days: ['2026-11-05'],
+    start_label: '9:00 AM',
+    end_label: '10:00 AM',
+  };
+  const range = { ...RANGE, events: [...RANGE.events, familyDetail] };
+  const html = monthHtml(range, { selected: '2026-11-05' });
+
+  expect(html.match(/data-cal-group="/g) ?? []).toHaveLength(2);
+  expect(html).toContain('data-cal-group="family"');
+  expect(html).toContain('data-cal-group="work"');
+  expect(html.match(/<details/g)).toHaveLength(2);
+  expect(html.match(/<details[^>]*\sopen=""/g) ?? []).toHaveLength(2);
+  expect(html).toContain('class="cal-detail-group-summary"');
+  expect(html).toContain('>Family<');
+  expect(html).toContain('>Dad · work<');
+  expect(html).toContain('Family planning');
+  expect(html).toContain('Sponsor call 1');
+  // A group header is a label, not a replacement for the event's own feed
+  // label; duplicates would remain separate rows inside their group.
+  expect(html).toContain('class="cal-detail-feed">Family · <');
+  expect(html).toContain('class="cal-detail-feed">Dad · work · <');
+});
+
+test('the day detail only exists when a day is open', () => {
     expect(monthHtml(RANGE)).not.toContain('cal-detail');
     expect(monthHtml(RANGE, { selected: '2026-11-07' })).toContain('cal-detail');
   });
@@ -478,7 +711,147 @@ describe('The Calendar — four honest connection states', () => {
   });
 });
 
+test('a refresh icon is offered only when a calendar is connected to the API', () => {
+  expect(calendarCanRefresh(RANGE.feeds)).toBe(true);
+  expect(calendarCanRefresh(RANGE.feeds.map((feed) => ({ ...feed, state: 'paused' as const })))).toBe(false);
+  expect(calendarCanRefresh(RANGE.feeds.map((feed) => ({ ...feed, state: 'disconnected' as const })))).toBe(false);
+  expect(calendarCanRefresh(RANGE.feeds.map((feed) => ({ ...feed, state: 'not_connected' as const })))).toBe(false);
+
+  // Without a handler there is nothing to press; with one, the icon appears.
+  expect(monthHtml(RANGE)).not.toContain('data-cal-refresh="true"');
+  const withRefresh = monthHtml(RANGE, { onRefresh: NOOP });
+  expect(withRefresh).toContain('data-cal-refresh="true"');
+  expect(withRefresh).toContain('aria-label="Refresh calendars now"');
+
+  const paused = monthHtml(
+    { ...RANGE, feeds: RANGE.feeds.map((feed) => ({ ...feed, state: 'paused' as const })) },
+    { onRefresh: NOOP },
+  );
+  expect(paused).not.toContain('data-cal-refresh="true"');
+});
+
+test('the calendar page offers a labelled refresh control beside Today', () => {
+  const html = monthHtml(RANGE, { onRefresh: NOOP });
+  expect(html).toContain('data-cal-refresh-view="true"');
+  expect(html).toContain('>Refresh calendars<');
+  expect(html).toContain('Refresh calendars now');
+  // The control is also on the last-checked line itself, not only in the view bar.
+  expect(html).toContain('data-cal-refresh-sync="true"');
+  expect(html).toContain('>Refresh now<');
+
+  const noHandler = monthHtml(RANGE);
+  expect(noHandler).not.toContain('data-cal-refresh-view="true"');
+  expect(noHandler).not.toContain('data-cal-refresh-sync="true"');
+
+  const paused = monthHtml(
+    { ...RANGE, feeds: RANGE.feeds.map((feed) => ({ ...feed, state: 'paused' as const })) },
+    { onRefresh: NOOP },
+  );
+  expect(paused).not.toContain('data-cal-refresh-view="true"');
+  expect(paused).not.toContain('data-cal-refresh-sync="true"');
+  expect(paused).toContain('The calendar needs a Keeper.');
+
+  const disconnected = monthHtml(
+    {
+      ...RANGE,
+      feeds: RANGE.feeds.map((feed) => ({
+        ...feed,
+        state: 'disconnected' as const,
+        last_synced_at: '2026-11-05T14:56:00.000Z',
+        stale: true,
+      })),
+    },
+    { onRefresh: NOOP },
+  );
+  expect(disconnected).not.toContain('data-cal-refresh-view="true"');
+  expect(disconnected).not.toContain('data-cal-refresh-sync="true"');
+  expect(disconnected).toContain('The calendar needs a Keeper.');
+});
+
 describe("The Calendar — the Keeper's desk", () => {
+  test('the feeds tab lists every selected calendar, not just the two legacy feeds', () => {
+    const html = renderToStaticMarkup(
+      createElement(CalendarKeeperView, {
+        state: keeperState([FAMILY, WORK, MOM]),
+        now: NOW,
+        pending: null,
+        notice: null,
+        onAction: NOOP,
+        tab: 'feeds',
+      }),
+    );
+    expect(html).toContain('data-feed="shared"');
+    expect(html).toContain('>Mom<');
+    expect(html).toContain('Sync now');
+  });
+
+  test('the calendars tab is a working picker, not a static list', () => {
+    const admin: CalendarAdminState = {
+      calendars: [
+        {
+          google_calendar_id: 'primary',
+          summary: 'Home',
+          primary: true,
+          access_role: 'owner',
+          available: true,
+          selected: true,
+          label: 'Home',
+          person_ids: [],
+          person_names: [],
+          visible_wall: true,
+          visible_portal: true,
+          position: 0,
+          color_hex: '#2f6feb',
+        },
+      ],
+      error: null,
+    };
+    const people = [{ id: 'usr_alex', name: 'Dad' } as unknown as AdminPerson];
+    const html = renderToStaticMarkup(
+      createElement(CalendarManageView, {
+        admin,
+        people,
+        pending: false,
+        notice: null,
+        loaded: true,
+        onSave: NOOP,
+        onRefresh: NOOP,
+      }),
+    );
+
+    expect(html).toContain('data-calendar-id="primary"');
+    expect(html).toContain('>Home<');
+    expect(html).toContain('Busy for');
+    expect(html).toContain('>Wall<');
+    expect(html).toContain('>Portal<');
+    expect(html).toContain('Save calendars');
+    expect(html).toContain('Color: #2f6feb');
+  });
+
+  test('the Keeper has an event-color tab with its own list', () => {
+    const html = renderToStaticMarkup(
+      createElement(CalendarKeeperView, {
+        state: keeperState([FAMILY]),
+        now: NOW,
+        pending: null,
+        notice: null,
+        onAction: NOOP,
+        tab: 'event-colors',
+        onTab: NOOP,
+        admin: null,
+        people: [],
+        adminPending: false,
+        adminNotice: null,
+        adminLoaded: false,
+        onSaveCalendars: NOOP,
+        onRefreshCalendars: NOOP,
+      }),
+    );
+    expect(html).toContain('>Event colors<');
+    expect(html).toContain('Event colors');
+    expect(html).toContain('Loading events…');
+  });
+
   test('both feeds show state, person, account, last sync and last error', () => {
     const html = keeperHtml(keeperState([
       FAMILY,
@@ -614,5 +987,67 @@ describe('day sheet on a phone — the page holds still and nothing hides under 
     expect(rule!).toMatch(/bottom:\s*calc\([^)]*env\(safe-area-inset-bottom\)\)/);
     expect(rule!).not.toMatch(/bottom:\s*0\b/);
     expect(rule!).toMatch(/max-height:\s*calc\(100dvh[^;]*env\(safe-area-inset-bottom\)\)\s*;/);
+  });
+});
+
+describe('calendar day grouping', () => {
+  test('groups follow the feed order and keep duplicate events separate', () => {
+    const feeds: CalendarFeed[] = [
+      {
+        id: 'zeta',
+        label: 'Zeta',
+        person: null,
+        state: 'connected',
+        account_email: 'zeta@example.com',
+        last_synced_at: '2026-11-05T14:56:00.000Z',
+        last_error: null,
+        stale: false,
+      },
+      {
+        id: 'alpha',
+        label: 'Alpha',
+        person: null,
+        state: 'connected',
+        account_email: 'alpha@example.com',
+        last_synced_at: '2026-11-05T14:56:00.000Z',
+        last_error: null,
+        stale: false,
+      },
+    ];
+    const event = (
+      id: string,
+      feed: string,
+      title: string,
+      all_day: boolean,
+    ): CalendarEvent => ({
+      id: `${feed}:${id}`,
+      feed,
+      title,
+      location: null,
+      all_day,
+      start: '2026-11-05T15:00:00.000Z',
+      end: '2026-11-05T16:00:00.000Z',
+      start_date: null,
+      end_date: null,
+      days: ['2026-11-05'],
+      start_label: all_day ? 'All day' : '3:00 PM',
+      end_label: all_day ? 'All day' : '4:00 PM',
+    });
+
+    const groups = calendarDayGroups(
+      [
+        event('a2', 'zeta', 'Same', false),
+        event('b1', 'alpha', 'Other', true),
+        event('a1', 'zeta', 'Same', false),
+      ],
+      feeds,
+    );
+
+    expect(groups.map((group) => group.id)).toEqual(['zeta', 'alpha']);
+    expect(groups.map((group) => group.label)).toEqual(['Zeta', 'Alpha']);
+    expect(groups[0]!.events.map((item) => item.id)).toEqual(['zeta:a1', 'zeta:a2']);
+    expect(groups[1]!.events.map((item) => item.id)).toEqual(['alpha:b1']);
+    expect(groups[0]!.events[0]!.title).toBe('Same');
+    expect(groups[0]!.events[1]!.title).toBe('Same');
   });
 });

@@ -1075,7 +1075,8 @@ export type GroceryWidget = { needs: number };
 
 // ── The Calendar (module `calendar`) — THE SHARED CONTRACT. The server module and both client
 // lanes build against exactly these shapes; change them here first, never in a lane. ──
-export type CalendarFeedId = 'family' | 'work';
+/** Phase 2: selected Google calendars are feeds too, keyed by Google calendar id. */
+export type CalendarFeedId = string;
 export type CalendarFeedState = 'not_connected' | 'connected' | 'disconnected' | 'paused';
 export type CalendarFeed = {
   id: CalendarFeedId;
@@ -1114,8 +1115,21 @@ export type CalendarEvent = {
    * on an event the wall did not add (run ISA wall-kit, ISC-62).
    */
   added_by?: { name: string } | null;
+  /** Effective display color: override, calendar color, or neutral fallback. */
+  color?: string | null;
+  color_source?: 'override' | 'calendar' | 'fallback' | null;
+  /** The calendar color restore would return to. */
+  default_color?: string | null;
 };
 /** One countdown on the wall (run ISA wall-kit F4). */
+export type CalendarEventColorState = {
+  event_id: string;
+  color: string;
+  color_source: 'override' | 'calendar' | 'fallback';
+  default_color: string;
+  color_overridden: boolean;
+};
+
 export type CalendarCountdown = {
   id: string;
   /** What it counts to, in words: "Maya's birthday", "Summer Trip". Never an age or a year (ISC-106). */
@@ -1159,10 +1173,14 @@ export type CalendarDayView = {
   /** That day's events: all-day first, then by start. */
   events: CalendarEvent[];
   pill: CalendarPill;
+  /** One pill per usable feed (phase 4), including work. */
+  pills?: CalendarPill[];
   /** Oldest last_synced_at across connected feeds; null when nothing is connected. */
   synced_at: string | null;
   stale: boolean;
   feeds: CalendarFeed[];
+  /** The Keeper's choice: the panel's own feed colors, or the calendar's event colors. */
+  panel_color_mode?: 'default' | 'calendar';
   /** The wall panel only, never the widget or `/today`: the day's countdowns, nearest first. */
   countdowns?: CalendarCountdown[];
   /** The wall panel only: the wall's adding, on or off. */
@@ -1177,6 +1195,52 @@ export type CalendarState = {
   synced_at: string | null;
   stale: boolean;
   stale_after_ms: number;
+};
+
+/**
+ * A refresh icon only makes sense where something can answer the Google API.
+ * `connected` is the server's own word for a feed with credentials and a usable
+ * grant; paused and disconnected feeds are setup states, not refresh targets.
+ */
+export function calendarCanRefresh(feeds: readonly CalendarFeed[]): boolean {
+  return feeds.some((feed) => feed.state === 'connected');
+}
+
+/** One calendar from the admin's Google account, with the house's selection for it. */
+export type CalendarManagedCalendar = {
+  google_calendar_id: string;
+  summary: string;
+  primary: boolean;
+  access_role: string;
+  /** False when the account can no longer see it or Google is temporarily down. */
+  available: boolean;
+  selected: boolean;
+  label: string;
+  person_ids: string[];
+  person_names: string[];
+  visible_wall: boolean;
+  visible_portal: boolean;
+  position: number;
+  /** Resolved Google calendar color, or null when the provider gave none. */
+  color_hex?: string | null;
+};
+
+export type PanelColorMode = 'default' | 'calendar';
+export type PanelColorModeState = { mode: PanelColorMode };
+
+export type CalendarAdminState = {
+  calendars: CalendarManagedCalendar[];
+  error: string | null;
+};
+
+/** The fields the admin saves; the rest comes from Google. */
+export type CalendarSaveInput = {
+  google_calendar_id: string;
+  label: string;
+  person_ids: string[];
+  visible_wall: boolean;
+  visible_portal: boolean;
+  position: number;
 };
 export type CalendarRange = {
   from: string;
@@ -3332,9 +3396,38 @@ export const api = {
   calendarToday: () => call<CalendarDayView>('/api/m/calendar/today'),
   /** Keeper only. */
   calendarKeeper: () => call<CalendarState>('/api/m/calendar/keeper'),
+  /** Keeper only: the calendars visible to the house Google account, with selections. */
+  calendarAdmin: () => call<CalendarAdminState>('/api/m/calendar/admin/calendars'),
+  /** Keeper only: replace the selection in one save. */
+  saveCalendarAdmin: (calendars: CalendarSaveInput[]) =>
+    call<CalendarAdminState>('/api/m/calendar/admin/calendars', {
+      method: 'POST',
+      body: JSON.stringify({ calendars }),
+    }),
+  /** Keeper only: set a display-only event color; null/restore clears the override. */
+  setCalendarEventColor: (eventId: string, color: string) =>
+    call<CalendarEventColorState>(`/api/m/calendar/admin/calendar-events/${eventId}/color`, {
+      method: 'PATCH',
+      body: JSON.stringify({ color }),
+    }),
+  clearCalendarEventColor: (eventId: string) =>
+    call<CalendarEventColorState | null>(`/api/m/calendar/admin/calendar-events/${eventId}/color`, {
+      method: 'DELETE',
+    }),
   /** Keeper only: pause clears the feed's events and stops syncing; resume syncs at once. */
   calendarFeedAction: (id: CalendarFeedId, action: 'pause' | 'resume' | 'sync') =>
     call<CalendarFeed>(`/api/m/calendar/feeds/${id}/${action}`, { method: 'POST' }),
+  /** Refresh every connected calendar now and return the fresh calendar state. */
+  calendarRefresh: () => call<CalendarState>('/api/m/calendar/refresh', { method: 'POST' }),
+  /** The wall's LAN-only refresh; same work, no login (the panel API is already LAN-only). */
+  panelCalendarRefresh: () => call<CalendarState>('/api/panel/m/calendar/refresh', { method: 'POST' }),
+  /** The Keeper's choice for the wall's calendar Today/Week/Month paint. */
+  calendarPanelColorMode: () => call<PanelColorModeState>('/api/m/calendar/panel-colors'),
+  setCalendarPanelColorMode: (mode: PanelColorMode) =>
+    call<PanelColorModeState>('/api/m/calendar/panel-colors', {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    }),
   // ── The Telly (shared contract) ──
   /** One person's own budget, plus the shared television when it is actually on. */
   tellyState: () => call<TellyState>('/api/m/telly/state'),

@@ -6,7 +6,7 @@
   "rows": [
     {
       "entity_id": "binary_sensor.starter_guest_bath_motion",
-      "room": "guest-bath",
+      "room": "powder-room",
       "floor": 1,
       "x": 35,
       "y": 46,
@@ -39,7 +39,7 @@
     },
     {
       "entity_id": "binary_sensor.starter_pantry_motion",
-      "room": "pantry",
+      "room": "kitchen",
       "floor": 1,
       "x": 20,
       "y": 46,
@@ -50,7 +50,7 @@
     },
     {
       "entity_id": "binary_sensor.starter_stairs_occupancy",
-      "room": "stairs1",
+      "room": "entry",
       "floor": 1,
       "x": 74,
       "y": 59,
@@ -105,7 +105,7 @@
     },
     {
       "entity_id": "light.starter_guest_bath_vanity",
-      "room": "guest-bath",
+      "room": "powder-room",
       "floor": 1,
       "x": 35,
       "y": 46,
@@ -116,7 +116,7 @@
     },
     {
       "entity_id": "light.starter_guest_bath_sconce_1",
-      "room": "guest-bath",
+      "room": "powder-room",
       "floor": 1,
       "x": 35,
       "y": 51,
@@ -127,7 +127,7 @@
     },
     {
       "entity_id": "light.starter_guest_bath_sconce_2",
-      "room": "guest-bath",
+      "room": "powder-room",
       "floor": 1,
       "x": 35,
       "y": 42,
@@ -138,7 +138,7 @@
     },
     {
       "entity_id": "light.starter_guest_bath_ceiling",
-      "room": "guest-bath",
+      "room": "powder-room",
       "floor": 1,
       "x": 35,
       "y": 48,
@@ -281,7 +281,7 @@
     },
     {
       "entity_id": "light.starter_pantry",
-      "room": "pantry",
+      "room": "kitchen",
       "floor": 1,
       "x": 15,
       "y": 41,
@@ -292,7 +292,7 @@
     },
     {
       "entity_id": "light.study_desk_lamp",
-      "room": "study",
+      "room": "family",
       "floor": 1,
       "x": 67,
       "y": 82,
@@ -303,7 +303,7 @@
     },
     {
       "entity_id": "light.study_ceiling",
-      "room": "study",
+      "room": "family",
       "floor": 1,
       "x": 81,
       "y": 72,
@@ -336,7 +336,7 @@
     },
     {
       "entity_id": "sensor.starter_guest_bath_temperature",
-      "room": "guest-bath",
+      "room": "powder-room",
       "floor": 1,
       "x": 35,
       "y": 48,
@@ -358,7 +358,7 @@
     },
     {
       "entity_id": "sensor.starter_pantry_temperature",
-      "room": "pantry",
+      "room": "kitchen",
       "floor": 1,
       "x": 20,
       "y": 49,

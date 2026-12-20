@@ -262,7 +262,7 @@ export function labelProblems(box: LabelBox, clear: number, walls: Segment[]): s
 
 type Footprint = { id: string; kind: string; x: number; z: number; w: number; d: number; yaw?: number;
   westWidth?: number; southDepth?: number };
-/** Inside a footprint; L-shaped pieces (pantry shelves, the kitchen counter)
+/** Inside a footprint; L-shaped pieces (the kitchen counter)
  * cover only their west and south legs, not their whole bounding box. */
 export function onFurniture(floor: 1 | 2, item: Footprint, x: number, z: number): boolean {
   const angle = (floor === 1 ? item.yaw ?? 0 : 0) * Math.PI / 180;

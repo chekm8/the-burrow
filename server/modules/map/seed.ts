@@ -59,15 +59,14 @@ const MOTION_CLASSES = new Set(['motion', 'occupancy']);
 const AREA_ROOMS: Readonly<Record<string, string>> = {
   kitchen: 'kitchen',
   living_room: 'living',
+  family_room: 'family',
   dining_room: 'dining',
+  dining_nook: 'dining',
   entry: 'entry',
-  guest_bathroom: 'guest-bath',
-  pantry: 'pantry',
-  study: 'study',
   porch: 'porch',
   front_porch: 'porch',
+  back_porch: 'back-porch',
   garage: 'garage',
-  stairs: 'stairs1',
   hallway: 'hallway',
   upstairs_hall: 'hallway',
   master_bedroom: 'master',
@@ -78,8 +77,15 @@ const AREA_ROOMS: Readonly<Record<string, string>> = {
   kids_room_2: 'kids-2',
   family_bath: 'bath',
   kid_bathroom: 'bath',
-  laundry: 'laundry',
+  powder_room: 'powder-room',
+  half_bath: 'powder-room',
+  guest_bathroom: 'powder-room',
+  laundry: 'laundry-room',
+  laundry_room: 'laundry-room',
   playroom: 'playroom',
+  study: 'family',
+  pantry: 'kitchen',
+  stairs: 'entry',
   g: 'master',
 };
 
@@ -130,22 +136,22 @@ function areaByEntity(areas: HAAreas): Map<string, string | null> {
 function cameraPlacement(entityId: string): Placement | undefined {
   const objectId = entityId.slice(entityId.indexOf('.') + 1);
   if (objectId === 'starter_porch' || objectId.startsWith('starter_porch_')) {
-    return { room: 'porch', floor: 1, x: 52, y: 91 };
+    return { room: 'porch', floor: 1, x: 52, y: 13 };
   }
   if (objectId === 'backyard' || objectId.startsWith('backyard_')) {
-    return { room: 'porch', floor: 1, x: 80, y: 91 };
+    return { room: 'back-porch', floor: 1, x: 84, y: 71 };
   }
   if (objectId === 'starter_kitchen' || objectId.startsWith('starter_kitchen_')) {
-    return { room: 'kitchen', floor: 1, x: 38, y: 16 };
+    return { room: 'kitchen', floor: 1, x: 26, y: 70 };
   }
   if (objectId.startsWith('starter_dining') || objectId.startsWith('dining')) {
-    return { room: 'dining', floor: 1, x: 24, y: 32 };
+    return { room: 'dining', floor: 1, x: 48, y: 70 };
   }
   if (objectId === 'starter_stairs' || objectId.startsWith('starter_stairs_')) {
-    return { room: 'stairs1', floor: 1, x: 80, y: 59 };
+    return { room: 'entry', floor: 1, x: 48, y: 30 };
   }
   if (objectId === 'starter_entry' || objectId.startsWith('starter_entry_')) {
-    return { room: 'entry', floor: 1, x: 52, y: 80 };
+    return { room: 'entry', floor: 1, x: 48, y: 36 };
   }
   if (objectId === 'starter_hallway' || objectId.startsWith('starter_hallway_')) {
     return { room: 'hallway', floor: 2, x: 52, y: 80 };
@@ -156,8 +162,11 @@ function cameraPlacement(entityId: string): Placement | undefined {
   ) {
     return { room: 'kids-1', floor: 2, x: 28, y: 48 };
   }
-  if (objectId === 'playroom' || objectId.startsWith('playroom_') || objectId === 'study' || objectId.startsWith('study_')) {
+  if (objectId === 'playroom' || objectId.startsWith('playroom_')) {
     return { room: 'playroom', floor: 2, x: 34, y: 80 };
+  }
+  if (objectId === 'study' || objectId.startsWith('study_')) {
+    return { room: 'family', floor: 1, x: 28, y: 36 };
   }
   return undefined;
 }

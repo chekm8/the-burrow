@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   api,
+  calendarCanRefresh,
   type CalendarEvent,
   type CalendarFeed,
   type CalendarFeedId,
@@ -12,11 +13,12 @@ import { kept } from '../kept.ts';
 import { LONG_DATE, Masthead, plural, SHORT_DATE } from '../ui.tsx';
 import { lockBodyScroll } from '../App.tsx';
 import { Icon } from '../icons.tsx';
+import { calendarDayGroups } from '../calendarGroups.ts';
 
 /**
  * THE CALENDAR — the month.
  *
- * A read-only mirror of two Google feeds. Nothing here writes to Google, and
+ * A read-only mirror of the selected Google calendars. Nothing here writes to Google, and
  * nothing here filters, hides or rewrites a title: a work event's title is
  * printed exactly as it arrived, with its feed's label in front of it. The
  * only thing this screen decides is where a day sits in the grid.
@@ -276,6 +278,30 @@ export function calendarSync(input: {
   return { kind: 'fresh', text: `synced ${agoLabel(input.synced_at, input.now)}` };
 }
 
+/** The icon-only refresh control for a status that has something to refresh. */
+export function CalendarRefreshButton({
+  onRefresh,
+  pending = false,
+}: {
+  onRefresh: () => void;
+  pending?: boolean;
+}) {
+  return (
+    <button
+      className={pending ? 'cal-refresh is-busy' : 'cal-refresh'}
+      type="button"
+      onClick={onRefresh}
+      disabled={pending}
+      aria-busy={pending ? 'true' : 'false'}
+      aria-label={pending ? 'Refreshing calendars' : 'Refresh calendars now'}
+      title={pending ? 'Refreshing calendars…' : 'Refresh calendars now'}
+      data-cal-refresh="true"
+    >
+      <Icon name="refresh" />
+    </button>
+  );
+}
+
 export function feedStateNote(feed: CalendarFeed): string | null {
   if (feed.state === 'paused') return 'paused';
   if (feed.state === 'disconnected') return 'disconnected — the Keeper can reconnect it';
@@ -298,10 +324,10 @@ export function eventTimeLabel(event: CalendarEvent): string {
  * aria-label still says how many events the day holds.
  */
 function EventChip({ event, feeds }: { event: CalendarEvent; feeds: CalendarFeed[] }) {
-  const label = event.feed === 'work' ? feedLabel(feeds, 'work') : null;
+  const label = feedLabel(feeds, event.feed);
   return (
     <span className="cal-chip" data-feed={event.feed}>
-      <span className="cal-chip-dot" aria-hidden="true" />
+      <span className="cal-chip-dot" aria-hidden="true" style={event.color ? { backgroundColor: event.color } : undefined} />
       <span className="cal-chip-text">
         {event.all_day ? null : (
           <span className="cal-chip-time">{event.start_label ?? ''}</span>
@@ -400,6 +426,7 @@ export function DayDetail({
     const scrollY = window.scrollY;
     return lockBodyScroll(document.body, scrollY, (top) => window.scrollTo(0, top));
   }, []);
+  const groups = calendarDayGroups(events, feeds);
   return (
     <section
       className="card cal-detail"
@@ -421,22 +448,40 @@ export function DayDetail({
       {events.length === 0 ? (
         <p className="cal-detail-empty">Nothing on this day.</p>
       ) : (
-        <ul className="cal-detail-list">
-          {events.map((event) => (
-            <li className="cal-detail-item" data-feed={event.feed} key={event.id}>
-              <span className="cal-detail-time">{eventTimeLabel(event)}</span>
-              <span className="cal-detail-title">
-                {event.feed === 'work' ? (
-                  <span className="cal-detail-feed">{feedLabel(feeds, 'work')} · </span>
-                ) : null}
-                {event.title}
-              </span>
-              {event.location ? (
-                <span className="cal-detail-where">{event.location}</span>
-              ) : null}
-            </li>
+        <div className="cal-detail-groups" data-cal-groups={groups.length}>
+          {groups.map((group) => (
+            <details
+              className="cal-detail-group"
+              key={group.id}
+              open
+              data-cal-group={group.id}
+            >
+              <summary className="cal-detail-group-summary">
+                <span className="cal-detail-group-label">{group.label}</span>
+                <span className="cal-detail-group-count">{group.events.length}</span>
+              </summary>
+              <ul className="cal-detail-list">
+                {group.events.map((event) => (
+                  <li
+                    className="cal-detail-item"
+                    data-feed={event.feed}
+                    key={event.id}
+                    style={event.color ? { borderLeftColor: event.color } : undefined}
+                  >
+                    <span className="cal-detail-time">{eventTimeLabel(event)}</span>
+                    <span className="cal-detail-title">
+                      <span className="cal-detail-feed">{group.label} · </span>
+                      {event.title}
+                    </span>
+                    {event.location ? (
+                      <span className="cal-detail-where">{event.location}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </details>
           ))}
-        </ul>
+        </div>
       )}
     </section>
   );
@@ -459,6 +504,8 @@ export type CalendarViewProps = {
   onOpenDay: (day: string) => void;
   onCloseDay: () => void;
   onKeeper: () => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
 };
 
 export function CalendarView({
@@ -478,8 +525,15 @@ export function CalendarView({
   onOpenDay,
   onCloseDay,
   onKeeper,
+  onRefresh,
+  refreshing = false,
 }: CalendarViewProps) {
   const feeds = range?.feeds ?? [];
+  const refreshable = calendarCanRefresh(feeds) && !!onRefresh;
+  const blockedFeeds = feeds.filter(
+    (feed) => feed.state === 'paused' || feed.state === 'disconnected',
+  );
+  const needsKeeper = !refreshable && blockedFeeds.length > 0;
   const grid = monthGrid(cursor);
   const sevenDays = weekGrid(week);
   const byDay = eventsByDay(range?.events ?? []);
@@ -494,9 +548,41 @@ export function CalendarView({
 
   return (
     <main className="cal-page">
-      <Masthead title="The Calendar" sub={sync.text} />
+      <Masthead
+        title="The Calendar"
+        sub={
+          refreshable ? (
+            <span className="cal-sync-line">
+              <span>{sync.text}</span>
+              <button
+                className="cal-sync-refresh"
+                type="button"
+                onClick={onRefresh!}
+                disabled={refreshing}
+                aria-busy={refreshing ? 'true' : 'false'}
+                aria-label={refreshing ? 'Refreshing calendars' : 'Refresh calendars now'}
+                title={refreshing ? 'Refreshing calendars…' : 'Refresh calendars now'}
+                data-cal-refresh-sync="true"
+              >
+                <Icon name="refresh" />
+                {refreshing ? 'Refreshing…' : 'Refresh now'}
+              </button>
+            </span>
+          ) : (
+            sync.text
+          )
+        }
+        action={refreshable ? <CalendarRefreshButton onRefresh={onRefresh!} pending={refreshing} /> : null}
+      />
       <div className="cal-stack">
         <CalendarLegend feeds={feeds} />
+
+        {needsKeeper ? (
+          <p className="cal-quiet" role="status">
+            The calendar needs a Keeper. {keeper ? 'Open the Keeper' : 'Ask a Keeper'} to
+            reconnect or resume it.
+          </p>
+        ) : null}
 
         {sync.kind === 'none' ? (
           <p className="cal-quiet" role="status" data-cal-state="not-connected">
@@ -526,14 +612,31 @@ export function CalendarView({
               Week
             </button>
           </div>
-          <button
-            className="cal-today-btn"
-            type="button"
-            aria-label="Go to today"
-            onClick={onToday}
-          >
-            Today
-          </button>
+          <div className="cal-view-actions">
+            {refreshable ? (
+              <button
+                className="cal-refresh-now"
+                type="button"
+                onClick={onRefresh!}
+                disabled={refreshing}
+                aria-busy={refreshing ? 'true' : 'false'}
+                aria-label={refreshing ? 'Refreshing calendars' : 'Refresh calendars now'}
+                title={refreshing ? 'Refreshing calendars…' : 'Refresh calendars now'}
+                data-cal-refresh-view="true"
+              >
+                <Icon name="refresh" />
+                {refreshing ? 'Refreshing' : 'Refresh calendars'}
+              </button>
+            ) : null}
+            <button
+              className="cal-today-btn"
+              type="button"
+              aria-label="Go to today"
+              onClick={onToday}
+            >
+              Today
+            </button>
+          </div>
         </div>
 
         {view === 'month' ? (
@@ -631,14 +734,14 @@ export function CalendarView({
                     <span className="cal-wk-head">{SHORT_DATE(noonUtc(day))}</span>
                     <span className="cal-wk-allday">
                       {allDay.map((event) => (
-                        <span className="cal-wk-chip" data-feed={event.feed} key={event.id}>
+                        <span className="cal-wk-chip" data-feed={event.feed} key={event.id} style={event.color ? { borderLeftColor: event.color } : undefined}>
                           {event.title}
                         </span>
                       ))}
                     </span>
                     <span className="cal-wk-list">
                       {timed.map((event) => (
-                        <span className="cal-wk-chip" data-feed={event.feed} key={event.id}>
+                        <span className="cal-wk-chip" data-feed={event.feed} key={event.id} style={event.color ? { borderLeftColor: event.color } : undefined}>
                           <span className="cal-wk-time">{event.start_label ?? ''}</span>
                           {event.title}
                         </span>
@@ -686,6 +789,8 @@ export function Calendar({ me, go }: { me: Person; go: (href: string) => void })
   const [week, setWeek] = useState(() => sundayOf(todayIn(null)));
   const [range, setRange] = useState<CalendarRange | null>(() => keptRange(view, cursor, week));
   const [reachable, setReachable] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const correctedWeekToHouseTime = useRef(false);
   const fetchRange = useMemo(
@@ -720,6 +825,28 @@ export function Calendar({ me, go }: { me: Person; go: (href: string) => void })
     return () => { live = false; };
   }, [fetchRange.from, fetchRange.to]);
 
+  async function refresh(): Promise<void> {
+    if (refreshing) return;
+    setRefreshing(true);
+    setRefreshNotice(null);
+    try {
+      await api.calendarRefresh();
+      const next = await api.calendarRange(fetchRange.from, fetchRange.to);
+      setRange(next);
+      setReachable(true);
+    } catch (error: unknown) {
+      // A refusal takes the page down with the rest; a network hiccup keeps
+      // the mirror it holds and says so, rather than pretending the refresh worked.
+      if (isRefusal(error)) {
+        setRange(null);
+        setReachable(false);
+      }
+      setRefreshNotice('The calendars could not be refreshed just now.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   useEffect(() => {
     if (!selected) return;
     // Read at event time; the handler closes over nothing mutable.
@@ -731,14 +858,18 @@ export function Calendar({ me, go }: { me: Person; go: (href: string) => void })
   }, [selected]);
 
   return (
-    <CalendarView
-      cursor={cursor}
-      today={today}
-      selected={selected}
-      range={range}
-      reachable={reachable}
-      now={new Date()}
-      keeper={me.role === 'admin'}
+    <>
+      {refreshNotice ? <p className="cal-quiet" role="status">{refreshNotice}</p> : null}
+      <CalendarView
+        cursor={cursor}
+        today={today}
+        selected={selected}
+        range={range}
+        reachable={reachable}
+        now={new Date()}
+        keeper={me.role === 'admin'}
+        onRefresh={refresh}
+        refreshing={refreshing}
       view={view}
       week={week}
       onMonth={(delta) => {
@@ -770,6 +901,7 @@ export function Calendar({ me, go }: { me: Person; go: (href: string) => void })
       onOpenDay={(day) => setSelected((current) => (current === day ? null : day))}
       onCloseDay={() => setSelected(null)}
       onKeeper={() => go('/calendar/keeper')}
-    />
+      />
+    </>
   );
 }

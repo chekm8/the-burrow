@@ -197,7 +197,7 @@ describe('the calendar seams, while their lanes are off', () => {
     seedFeeds(app.db, Date.now());
     const blocks = (await (await app.fetch(new Request('http://burrow.local/api/panel'), '192.0.2.42')).json()).blocks;
     const allowed = new Set([
-      'date', 'events', 'pill', 'synced_at', 'stale', 'feeds',
+      'date', 'events', 'pill', 'pills', 'synced_at', 'stale', 'feeds',
       ...(countdowns.READY ? ['countdowns'] : []),
       ...(wallWrite.READY ? ['adds', 'voice_add'] : []),
     ]);

@@ -61,6 +61,9 @@ let networkAttempts = 0;
 function sealTheProcess(): () => void {
   const scrubbed: [string, string][] = [];
   for (const [key, value] of Object.entries(process.env)) {
+    // The family roster is local configuration, not an outbound integration;
+    // scrubbing it would replace the test's demo roster with the default one.
+    if (key === 'BURROW_FAMILY_CONFIG') continue;
     if (key.startsWith('BURROW_') && value !== undefined) {
       scrubbed.push([key, value]);
       delete process.env[key];

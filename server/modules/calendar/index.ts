@@ -1,11 +1,17 @@
 /**
- * THE CALENDAR — a read-only mirror of two Google calendars.
+ * THE CALENDAR — a read-only mirror plus the admin's calendar selection.
  *
- * Machine id `calendar`, family name "The Calendar". Two feeds: `family` (the
- * shared house calendar) and `work` (Alex's business primary, bound to one
- * person, whom the family calls Dad). Work titles are shown as they are — the
- * decision was that a redacted 'Busy' block is less useful to a family than the
- * truth, and the pill is the only place the distinction matters.
+ * Machine id `calendar`, family name "The Calendar". The legacy mirror has two
+ * feeds: `family` (the shared house calendar) and `work` (Alex's business
+ * primary, bound to one person, whom the family calls Dad). Phase 1 adds a
+ * selection table: the admin chooses which calendars the read-only Google
+ * account can see, labels them, binds family members, and chooses wall/portal
+ * visibility. Phase 2 turns those selections into feeds and events. The
+ * selection never writes to Google.
+ *
+ * Work titles are shown as they are — the decision was that a redacted 'Busy'
+ * block is less useful to a family than the truth, and the pill is the only
+ * place the distinction matters.
  *
  * THE SHAPE OF THIS MODULE, against the house rule that shared content carries
  * per-person interaction: the mirror has NO per-person interaction. Its two
@@ -41,9 +47,13 @@ import type { TextNormalization } from '../../lib/text.ts';
 import type { BurrowModule, Ctx, ExportFile, RestorePeople, ViewCtx } from '../../module.ts';
 import * as countdowns from './countdowns.ts';
 import * as wallEvents from './wall-events.ts';
+import { calendarAdminState, saveCalendarSelections, exportCalendarSelections, restoreCalendarSelections, SELECTIONS_FILE } from './management.ts';
+import { clearEventColor, setEventColor } from './colors.ts';
 import * as wallWrite from './write/index.ts';
-import { ensureFeeds, feedRow, viewFeed } from './feeds.ts';
-import { startCalendar, syncFeed } from './sync.ts';
+import * as panelColors from './write/panel-colors.ts';
+import { panelColorMode, setPanelColorMode } from './write/store.ts';
+import { ensureFeeds, feedRow, viewFeed, viewFeeds } from './feeds.ts';
+import { startCalendar, syncAllFeeds, syncFeed } from './sync.ts';
 import { dayOf, daySpan, tz } from './time.ts';
 import { FEED_IDS, type CalendarFeed, type CalendarFeedId } from './types.ts';
 import {
@@ -62,11 +72,13 @@ import type { CalendarEvent } from './types.ts';
 
 export { STALE_AFTER_MS } from './feeds.ts';
 export { MAX_RANGE_DAYS } from './view.ts';
+export { calendarAdminState, saveCalendarSelections, exportCalendarSelections, restoreCalendarSelections, SELECTIONS_FILE } from './management.ts';
 
-function feedIdOf(value: string | undefined): CalendarFeedId {
-  const id = FEED_IDS.find((feed) => feed === value);
-  if (!id) throw notFound('no such calendar feed');
-  return id;
+function feedIdOf(db: DB, value: string | undefined): CalendarFeedId {
+  // Phase 2: selected Google calendars are feeds too. The row is the
+  // authority; an unknown id is a 404, not a new feed and not an audit.
+  if (!value || !feedRow(db, value)) throw notFound('no such calendar feed');
+  return value;
 }
 
 /** The moment a request is answered. One read, so a handler cannot disagree with itself. */
@@ -118,7 +130,7 @@ function rangeHandler(ctx: Ctx) {
  */
 function pauseFeed(ctx: Ctx) {
   const at = nowMs();
-  const id = feedIdOf(ctx.params.id);
+  const id = feedIdOf(ctx.db, ctx.params.id);
   ensureFeeds(ctx.db, at);
   const stamp = new Date(at).toISOString();
   ctx.db.transaction(() => {
@@ -136,7 +148,7 @@ function pauseFeed(ctx: Ctx) {
 
 async function resumeFeed(ctx: Ctx) {
   const at = nowMs();
-  const id = feedIdOf(ctx.params.id);
+  const id = feedIdOf(ctx.db, ctx.params.id);
   ensureFeeds(ctx.db, at);
   const stamp = new Date(at).toISOString();
   ctx.db.transaction(() => {
@@ -152,9 +164,17 @@ async function resumeFeed(ctx: Ctx) {
   return feedView(ctx.db, id, nowMs());
 }
 
+async function saveCalendarSelection(ctx: Ctx) {
+  const calendars = await ctx.body<unknown>();
+  audit(ctx.db, ctx.actor, 'calendar.selection.save', 'calendar', {
+    calendars: Array.isArray(calendars) ? calendars.length : 0,
+  });
+  return saveCalendarSelections(ctx.db, calendars, ctx.actor);
+}
+
 async function syncNow(ctx: Ctx) {
   const at = nowMs();
-  const id = feedIdOf(ctx.params.id);
+  const id = feedIdOf(ctx.db, ctx.params.id);
   ensureFeeds(ctx.db, at);
   audit(ctx.db, ctx.actor, 'calendar.feed.sync', id, { feed: id });
   // A paused feed is not woken by a sync — pause is the Keeper's word, and
@@ -164,15 +184,41 @@ async function syncNow(ctx: Ctx) {
 }
 
 /**
+ * Refresh every connected calendar at once, from the family's own page. This
+ * only reads the external calendars and replaces the mirror; it writes nothing
+ * to Google. `calendar:read` is enough for that, so a family member can pull
+ * the current week instead of waiting for the poll; the Keeper's per-feed
+ * actions remain the admin-only controls for pausing, resuming and choosing.
+ */
+async function refreshCalendars(ctx: Ctx) {
+  const at = nowMs();
+  ensureFeeds(ctx.db, at);
+  const targets = viewFeeds(ctx.db, at)
+    .filter((feed) => feed.state === 'connected')
+    .map((feed) => feed.id);
+  audit(ctx.db, ctx.actor, 'calendar.feed.sync', 'all', { feeds: targets });
+  await syncAllFeeds(ctx.db, at);
+  return stateView(ctx.db, Date.now(), { viewerId: actorPerson(ctx.actor) });
+}
+
+/**
  * Home widget and wall panel are THE SAME BUILDER as `/today`.
  *
  * Three callers, one function: the panel in the kitchen cannot drift from the
  * phone in a pocket, because there is no second implementation to drift.
  */
-function todayFor(ctx: ViewCtx) {
+function todayFor(ctx: ViewCtx, forPanel = false) {
   const at = ctx.today.getTime();
   const day = dayOf(at, tz());
-  return mergeDemoEvents(ctx.db, dayView(ctx.db, day, at, ctx.userId), day, day, at);
+  const view = mergeDemoEvents(ctx.db, dayView(ctx.db, day, at, ctx.userId), day, day, at);
+  if (forPanel) return view;
+  // The widget and the Calendar's own /today keep the panel's feed colors; the
+  // Today block carries colors too, and TodayCard paints them only when the
+  // Keeper chose the calendar theme.
+  return {
+    ...view,
+    events: view.events.map(({ color: _color, color_source: _source, default_color: _default, ...event }) => event),
+  };
 }
 
 /**
@@ -181,11 +227,14 @@ function todayFor(ctx: ViewCtx) {
  * panel is `todayFor` to the byte.
  */
 function panelFor(ctx: ViewCtx) {
-  return withLaneFields(todayFor(ctx), [
-    ['countdowns', countdowns, () => countdowns.panelCountdowns(ctx)],
-    ['adds', wallWrite, () => wallWrite.panelAdds(ctx)],
-    ['voice_add', wallWrite, () => wallWrite.panelVoiceAdd(ctx)],
-  ]);
+  return {
+    ...withLaneFields(todayFor(ctx, true), [
+      ['countdowns', countdowns, () => countdowns.panelCountdowns(ctx)],
+      ['adds', wallWrite, () => wallWrite.panelAdds(ctx)],
+      ['voice_add', wallWrite, () => wallWrite.panelVoiceAdd(ctx)],
+    ]),
+    panel_color_mode: panelColorMode(ctx.db),
+  };
 }
 
 /**
@@ -194,9 +243,12 @@ function panelFor(ctx: ViewCtx) {
  * a house with none of those rows writes none, so no `calendar/` folder.
  */
 function exportCalendar(db: DB, text?: TextNormalization): ExportFile[] {
+  const selections = exportCalendarSelections(db);
   return [
     ...(wallEvents.READY ? wallEvents.exportWallEvents(db, text) : []),
     ...(countdowns.READY ? countdowns.exportCountdowns(db, text) : []),
+    ...(panelColors.READY ? panelColors.exportPanelColors(db, text) : []),
+    ...(selections ? [selections] : []),
   ];
 }
 
@@ -207,11 +259,15 @@ function exportCalendar(db: DB, text?: TextNormalization): ExportFile[] {
 function restoreCalendar(db: DB, files: readonly ExportFile[], people: RestorePeople, text: TextNormalization): void {
   const events = laneFiles(files, wallEvents, wallEvents.FILES);
   const counts = laneFiles(files, countdowns, countdowns.FILES);
-  const unknown = unclaimedFiles(files, [events, counts]);
+  const colors = laneFiles(files, panelColors, panelColors.FILES);
+  const selections = laneFiles(files, { READY: true }, [SELECTIONS_FILE]);
+  const unknown = unclaimedFiles(files, [events, counts, colors, selections]);
   if (unknown.length) throw new Error(`calendar export holds files no reader knows: ${unknown.map(({ path }) => path).join(', ')}`);
   db.transaction(() => {
     if (wallEvents.READY) wallEvents.restoreWallEvents(db, events, people, text);
     if (countdowns.READY) countdowns.restoreCountdowns(db, counts, people, text);
+    if (panelColors.READY && colors.length > 0) panelColors.restorePanelColors(db, colors[0]!, people, text);
+    if (selections.length > 0) restoreCalendarSelections(db, selections[0]!, people);
   })();
 }
 
@@ -226,6 +282,19 @@ export const calendar: BurrowModule = {
     },
     ...laneList(wallEvents, wallEvents.MIGRATIONS),
     ...laneList(countdowns, countdowns.MIGRATIONS),
+    {
+      name: 'calendar/004_calendar_selections.sql',
+      sql: readFileSync(join(import.meta.dir, 'migrations', '004_calendar_selections.sql'), 'utf8'),
+    },
+    {
+      name: 'calendar/005_generic_feeds.sql',
+      sql: readFileSync(join(import.meta.dir, 'migrations', '005_generic_feeds.sql'), 'utf8'),
+    },
+    {
+      name: 'calendar/006_calendar_colors.sql',
+      sql: readFileSync(join(import.meta.dir, 'migrations', '006_calendar_colors.sql'), 'utf8'),
+    },
+    ...laneList(panelColors, panelColors.MIGRATIONS),
   ],
   routes: [
     { method: 'GET', path: '/state', scope: 'calendar:read', handler: (ctx) => stateView(ctx.db, nowMs(), { viewerId: actorPerson(ctx.actor) }) },
@@ -242,9 +311,26 @@ export const calendar: BurrowModule = {
       admin: true,
       handler: (ctx) => stateView(ctx.db, nowMs(), { keeper: true }),
     },
+    { method: 'POST', path: '/refresh', scope: 'calendar:read', handler: refreshCalendars },
     { method: 'POST', path: '/feeds/:id/pause', scope: 'calendar:write', admin: true, handler: pauseFeed },
     { method: 'POST', path: '/feeds/:id/resume', scope: 'calendar:write', admin: true, handler: resumeFeed },
     { method: 'POST', path: '/feeds/:id/sync', scope: 'calendar:write', admin: true, handler: syncNow },
+    { method: 'GET', path: '/admin/calendars', scope: 'calendar:read', admin: true, handler: (ctx) => calendarAdminState(ctx.db) },
+    { method: 'POST', path: '/admin/calendars', scope: 'calendar:write', admin: true, handler: saveCalendarSelection },
+    { method: 'PATCH', path: '/admin/calendar-events/:id/color', scope: 'calendar:write', admin: true, handler: async (ctx) => {
+      const body = await ctx.body<{ color?: unknown } | null>();
+      return setEventColor(ctx.db, ctx.params.id!, body?.color, ctx.actor);
+    } },
+    { method: 'DELETE', path: '/admin/calendar-events/:id/color', scope: 'calendar:write', admin: true, handler: (ctx) => clearEventColor(ctx.db, ctx.params.id!, ctx.actor) ?? null },
+    { method: 'GET', path: '/panel-colors', scope: 'calendar:read', admin: true, handler: (ctx) => ({ mode: panelColorMode(ctx.db) }) },
+    { method: 'POST', path: '/panel-colors', scope: 'calendar:write', admin: true, handler: async (ctx) => {
+      const body = await ctx.body<{ mode?: unknown } | null>();
+      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'mode' || (body.mode !== 'default' && body.mode !== 'calendar')) {
+        throw badRequest('the panel colors take { "mode": "default" } or { "mode": "calendar" }');
+      }
+      setPanelColorMode(ctx.db, body.mode);
+      return { mode: body.mode };
+    } },
     ...laneList(countdowns, countdowns.ROUTES),
     ...laneList(wallWrite, wallWrite.ROUTES),
   ],

@@ -10,12 +10,21 @@
  * A field added here and not there is a compile error, not a runtime surprise.
  */
 
-export type CalendarFeedId = 'family' | 'work';
+/** Phase 2: selected Google calendars are feeds too, keyed by Google calendar id. */
+export type CalendarFeedId = string;
 export type CalendarFeedState =
   | 'not_connected'
   | 'connected'
   | 'disconnected'
   | 'paused';
+
+/**
+ * How the kitchen wall's calendar Today/Week/Month is painted. 'default' keeps
+ * the panel's own feed colours; 'calendar' inherits each event's effective
+ * calendar color. The choice is the Keeper's, next to the calendar selection.
+ */
+export type PanelColorMode = 'default' | 'calendar';
+export type PanelColorModeState = { mode: PanelColorMode };
 
 export type CalendarFeed = {
   id: CalendarFeedId;
@@ -55,6 +64,11 @@ export type CalendarEvent = {
    * on an event the wall did not add (run ISA wall-kit, ISC-62).
    */
   added_by?: { name: string } | null;
+  /** Effective display color: override, calendar color, or neutral fallback. */
+  color?: string | null;
+  color_source?: 'override' | 'calendar' | 'fallback' | null;
+  /** The calendar color restore would return to. */
+  default_color?: string | null;
 };
 
 /** One countdown on the wall (run ISA wall-kit F4). */
@@ -105,6 +119,8 @@ export type CalendarDayView = {
   /** That day's events: all-day first, then by start. */
   events: CalendarEvent[];
   pill: CalendarPill;
+  /** One pill per usable feed (phase 4), including work; `pill` remains the work/legacy first. */
+  pills?: CalendarPill[];
   /** Oldest last_synced_at across connected feeds; null when nothing is connected. */
   synced_at: string | null;
   stale: boolean;
@@ -164,4 +180,8 @@ export type WallCalendarMonth = {
   synced_at: string | null;
   stale: boolean;
   feeds: CalendarFeed[];
+  /** The Keeper's choice: the panel's own feed colors, or the calendar's event colors. */
+  panel_color_mode: PanelColorMode;
+  /** Names of every person each feed is bound to, for the wall's WHO. */
+  calendar_people?: Record<string, string[]>;
 };

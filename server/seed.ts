@@ -118,6 +118,11 @@ export function readFamilyConfig(configPath = resolveFamilyConfigPath()): Family
   };
 }
 
+/**
+ * Branding for the panel/me API. Env values win, then the resolved family file.
+ * Read live (not captured at seed time) so setting/restarting with the env vars
+ * is enough; no database reseed is required for the wall/panel header.
+ */
 export function readBranding(configPath?: string): HouseBranding {
   const cfg = readFamilyConfig(configPath);
   return {

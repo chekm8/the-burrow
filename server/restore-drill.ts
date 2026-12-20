@@ -353,7 +353,7 @@ const hasTable = (db: DB, table: string) =>
 /** The wall's own events (wall beats F7), compared like the study tables: by primary key, people by name. */
 const CALENDAR_WALL_CARRIED: Record<string, readonly string[]> = {
   calendar_wall_events: ['google_id', 'added_by', 'via', 'state'],
-  calendar_wall_setting: ['id', 'allow_adds'],
+  calendar_wall_setting: ['id', 'allow_adds', 'panel_color_mode'],
 };
 
 /** Columns that hold a person's id, compared by her name, since a restore gives everyone a new id. */

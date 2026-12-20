@@ -29,7 +29,7 @@ export const WALL_DOCK = [
   { id: 'day', label: 'THE DAY', sub: 'calendar · photos' },
   { id: 'family', label: 'FAMILY', sub: 'tasks · verses' },
   { id: 'pat', label: 'PAT', sub: 'say "Hey Pat" or tap' },
-  { id: 'house', label: 'THE HOUSE', sub: 'the Map · lights · spells' },
+  { id: 'house', label: 'THE MAP', sub: 'lights · spells' },
 ] as const;
 
 /** Where each /api/panel block is shown: the home board, a door, or both (ISC-13). */
@@ -85,7 +85,7 @@ export interface WallViewHostProps {
   /**
    * The newest answer to a command the home board sent (the Music card's play
    * or pause): the device as the house answered, numbered on the page's
-   * answer-order count as it arrived, so THE HOUSE shows it over any read of
+   * answer-order count as it arrived, so THE HOMESTEAD shows it over any read of
    * its own asked before it (ISC-196).
    */
   houseAnswer?: { device: MapDevice; at: number } | null;
