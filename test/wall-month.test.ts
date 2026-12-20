@@ -203,7 +203,7 @@ describe('route: the wall reads a month, on the LAN only (ISC-107)', () => {
     expect(body.stale).toEqual(today.stale as boolean);
     expect(body.work_label).toBe(today.pill.label);
     // The body's own top level adds only the month's frame: no account, token or error text.
-    expect(Object.keys(body).sort()).toEqual(['events', 'feeds', 'grid', 'kept', 'month', 'now', 'stale', 'synced_at', 'today', 'tz', 'work_label']);
+    expect(Object.keys(body).sort()).toEqual(['calendar_people', 'events', 'feeds', 'grid', 'kept', 'month', 'now', 'panel_color_mode', 'stale', 'synced_at', 'today', 'tz', 'work_label']);
     expect(JSON.stringify(body)).not.toContain('The church hall');
   });
 
@@ -304,7 +304,7 @@ function answer(month: string, events: WallMonthEvent[], over: Partial<WallCalen
   return {
     month, today: '2026-11-21', now: '2026-11-21T20:34:00.000Z', tz: ZONE,
     grid: { from: '2026-11-01', to: '2026-12-05' }, kept: { from: '2026-10-22', to: '2027-01-20' },
-    events, work_label: 'Dad', synced_at: FRESH, stale: false, feeds: feeds(), ...over,
+    events, work_label: 'Dad', synced_at: FRESH, stale: false, panel_color_mode: 'default', feeds: feeds(), ...over,
   };
 }
 
@@ -970,6 +970,33 @@ describe('state: a calendar the wall cannot vouch for says so, never an empty mo
     expect(calendarHealth(feeds('disconnected'), ZONE).notices).toEqual(['Family calendar is not connected', 'Dad · work calendar is not connected']);
   });
 
+  test('state: a refresh icon appears only when a calendar is connected and a handler exists', () => {
+    const fresh = answer('2026-11', NOVEMBER);
+    const html = renderToStaticMarkup(createElement(WallMonth, {
+      model: model(fresh),
+      data: fresh,
+      kept: null,
+      failed: false,
+      now: NOW,
+      visible: false,
+      onRefresh: () => {},
+    }));
+    expect(html).toContain('data-cal-refresh="true"');
+    expect(html).toContain('aria-label="Refresh calendars now"');
+
+    const cut = answer('2026-11', NOVEMBER, { feeds: feeds('not_connected') });
+    const cutHtml = renderToStaticMarkup(createElement(WallMonth, {
+      model: model(cut),
+      data: cut,
+      kept: null,
+      failed: false,
+      now: NOW,
+      visible: false,
+      onRefresh: () => {},
+    }));
+    expect(cutHtml).not.toContain('data-cal-refresh="true"');
+  });
+
   test('state: an empty week or day under a failed read or a disconnected feed says the wall cannot tell, never that nothing is on', () => {
     // A fresh month with an empty week, then the next read fails: the week and its day still hold the last answer.
     const fresh = answer('2026-11', NOVEMBER);
@@ -1137,7 +1164,7 @@ describe('read: the page reads again on the wall\'s cadence and survives a faile
     expect(model(null, NOV, true).blind!.body.startsWith('The wall could not read this month from the house')).toBe(true);
     // Every caller passes the failure through: the door from useWallMonth, WallMonth into the card.
     const page = readFileSync(join(ROOT, 'client/src/wall/views/WallMonth.tsx'), 'utf8');
-    expect(page).toContain("return { data: store.answers[key] ?? null, failed: store.failed[key] === true, kept: store.kept };");
+    expect(page).toContain("return { data: store.answers[key] ?? null, failed: store.failed[key] === true, kept: store.kept, refresh };");
     expect(page).toContain('const card = open ? dayCard(open, data, kept, now, failed) : null;');
     const door = readFileSync(join(ROOT, 'client/src/wall/views/WallDayDoor.tsx'), 'utf8');
     expect(door).toContain('<WallMonth model={model} data={month.data} kept={month.kept} failed={month.failed} now={now}');

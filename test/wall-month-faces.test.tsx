@@ -21,7 +21,7 @@ const source = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 const NOW = Date.parse('2026-11-24T20:34:00Z');
 
 const person = (id: string, name: string, face: string | null = null): WallPerson => ({ id, name, names: [name], face });
-const PEOPLE = [person('u-papa', 'Papa', '/api/panel/m/pensieve/face/u-papa?v=1'), person('u-alma', 'Alma'), person('u-bea', 'Beatrix')];
+const PEOPLE = [person('u-papa', 'Papa', '/api/panel/m/pensieve/face/u-papa?v=1'), person('u-alma', 'Alma'), person('u-bea', 'Beatrix'), person('u-nora', 'Nora')];
 const FEEDS: CalendarFeed[] = [
   { id: 'family', label: 'Family', person: null, state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
   { id: 'work', label: 'Papa · work', person: { id: 'u-papa', name: 'Papa' }, state: 'connected', account_email: null, last_synced_at: new Date(NOW - 60_000).toISOString(), last_error: null, stale: false },
@@ -35,8 +35,18 @@ function timed(title: string, day: string, hour: number, feed: 'family' | 'work'
 const EVENTS = [timed("Alma's piano", '2026-11-25', 16), timed('Sponsor call', '2026-11-25', 11, 'work'), timed('Bake the pies', '2026-11-26', 13)];
 const DATA: WallCalendarMonth = {
   month: '2026-11', today: '2026-11-24', now: new Date(NOW).toISOString(), tz: 'America/Chicago', grid: { from: '2026-11-01', to: '2026-12-05' },
-  kept: { from: '2026-10-25', to: '2027-01-23' }, events: EVENTS, work_label: 'Papa', synced_at: new Date(NOW - 60_000).toISOString(), stale: false, feeds: FEEDS,
+  kept: { from: '2026-10-25', to: '2027-01-23' }, events: EVENTS, work_label: 'Papa', synced_at: new Date(NOW - 60_000).toISOString(), stale: false, panel_color_mode: 'default', feeds: FEEDS,
 };
+const DATA_BOUND: WallCalendarMonth = { ...DATA, calendar_people: { family: ['Nora'] } };
+const modelBound = buildMonth({ cursor: { year: 2026, month: 10 }, data: DATA_BOUND, kept: DATA.kept, now: NOW, failed: false });
+const monthBound = () => withFaces(createElement(WallMonth, {
+  model: modelBound,
+  data: DATA_BOUND,
+  kept: DATA.kept,
+  failed: false,
+  now: NOW,
+  visible: false,
+}), PEOPLE);
 const WEATHER: MapWeather = {
   now: null,
   forecast: [{ day: '2026-11-24', condition: 'cloudy', high: 60, low: 47 }, { day: '2026-11-25', condition: 'rainy', high: 54, low: 45 }, { day: '2026-11-23', condition: 'sunny', high: 70, low: 50 }],
@@ -57,6 +67,15 @@ describe('faces on the Month page (ISC-12 to ISC-16)', () => {
     expect(html).toMatch(/Alma&#x27;s piano<\/span><span class="wall-erings" data-rings="chip" data-event-faces="u-alma"/);
     expect(html).toMatch(/Sponsor call<\/span><span class="wall-erings" data-rings="chip" data-event-faces="u-papa"/);
     expect(html).toMatch(/Bake the pies<\/span><span class="wall-erings" data-rings="chip" data-event-faces="family"/);
+  });
+
+  test('faces: a family feed bound to a person shows that person, not the whole family', () => {
+    expect(modelBound.weeks.flatMap((week) => week.days).flatMap((cell) => cell.chips).find((chip) => chip.title === 'Bake the pies')?.bound_people).toEqual(['Nora']);
+    const html = monthBound();
+    expect(html).toContain('data-event-faces="u-nora"');
+    expect(html).not.toContain('data-event-faces="family"');
+    const card = dayCard('2026-11-26', DATA_BOUND, DATA.kept, NOW, false);
+    expect(card.rows[0]?.bound_people).toEqual(['Nora']);
   });
 
   test('faces: with no family on the panel the month draws no rings, as it did before faces', () => {

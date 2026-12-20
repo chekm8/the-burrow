@@ -29,7 +29,7 @@ const MEDIA_ENTITY = 'media.study';
 const REMOTE_MEDIA_DEVICE: MapDevice = {
   entity_id: MEDIA_ENTITY,
   kind: 'media',
-  room: 'study',
+  room: 'family',
   floor: 2,
   x: 33,
   y: 84,

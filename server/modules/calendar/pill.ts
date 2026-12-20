@@ -24,9 +24,9 @@ export { STALE_AFTER_MS } from './feeds.ts';
 export type PillInput = {
   /** The family's word for the person, e.g. 'Dad'. */
   label: string;
-  /** The work feed. The family feed never drives the pill. */
+  /** The feed this sentence is about (work or one selected calendar). */
   feed: CalendarFeed | null;
-  /** Candidate events; anything not timed, and anything not on the work feed, is ignored. */
+  /** Candidate events; anything not timed, and anything not on this feed, is ignored. */
   events: CalendarEvent[];
   now: number;
 };
@@ -54,7 +54,7 @@ export function buildPill(input: PillInput, zone?: string): CalendarPill {
   }
 
   const covering = input.events.filter((event) => {
-    if (event.feed !== 'work' || event.all_day) return false;
+    if (event.feed !== feed.id || event.all_day) return false;
     if (!event.start || !event.end) return false;
     const start = Date.parse(event.start);
     const end = Date.parse(event.end);

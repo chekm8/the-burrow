@@ -107,7 +107,7 @@ function week(events: CalendarEvent[], extra: Partial<WallCalendarWeek> = {}): W
   return {
     from: '2026-11-22', to: '2026-11-28', today: '2026-11-24', now: new Date(NOW).toISOString(), tz: ZONE,
     kept: { from: '2026-10-25', to: '2027-01-23' }, events, work_label: 'Papa', synced_at: new Date(NOW - 3 * 60_000).toISOString(),
-    stale: false, feeds: [feed('family'), feed('work')], ...extra,
+    stale: false, panel_color_mode: 'default', feeds: [feed('family'), feed('work')], ...extra,
   };
 }
 const model = (events: CalendarEvent[], opts: { failed?: boolean; person?: string | null; data?: Partial<WallCalendarWeek> | null; now?: number } = {}) =>
@@ -174,7 +174,7 @@ describe('route: the wall reads a week, on the LAN only', () => {
     expect(serverWeek.READY).toBe(true);
     expect([body.from, body.to, body.today]).toEqual(['2026-11-22', '2026-11-28', '2026-11-24']);
     expect(body.events.map((e) => [e.title, e.location])).toEqual([['Piano at the music school', 'Music school'], ['Saturday swim', 'The pool']]);
-    expect(Object.keys(body).sort()).toEqual(['events', 'feeds', 'from', 'kept', 'now', 'stale', 'synced_at', 'to', 'today', 'tz', 'work_label']);
+    expect(Object.keys(body).sort()).toEqual(['calendar_people', 'events', 'feeds', 'from', 'kept', 'now', 'panel_color_mode', 'stale', 'synced_at', 'to', 'today', 'tz', 'work_label']);
     // The Today block carries the same event field for field, place included.
     const panel = (await (await app.fetch(new Request('http://burrow.local/api/panel'), '192.0.2.42')).json()) as { blocks: { calendar: { events: Record<string, unknown>[]; feeds: unknown } } };
     const today = panel.blocks.calendar.events.find((e) => e.title === 'Piano at the music school')!;
@@ -182,6 +182,63 @@ describe('route: the wall reads a week, on the LAN only', () => {
     const twin = body.events.find((e) => e.title === 'Piano at the music school') as unknown as Record<string, unknown>;
     for (const [key, value] of Object.entries(twin)) expect(value).toEqual(today[key]);
     expect(body.feeds).toEqual(panel.blocks.calendar.feeds as serverWeek.WallCalendarWeek['feeds']);
+    app.db.close();
+  });
+
+  test('route: a family feed bound to people shows those people, not the whole family, in the event WHO', async () => {
+    setSystemTime(new Date(NOW));
+    const app = freshApp();
+    row(app, 'bound', 'Piano at the music school', '2026-11-24', 16);
+    const nora = app.db.query<{ id: string }, []>("SELECT id FROM users WHERE name = 'Nora'").get()!;
+    const eli = app.db.query<{ id: string }, []>("SELECT id FROM users WHERE name = 'Eli'").get()!;
+    const stamp = new Date(NOW).toISOString();
+    app.db.query(
+      `INSERT INTO calendar_calendars
+         (google_calendar_id, label, visible_wall, visible_portal, position, created_at, updated_at)
+       VALUES ('family', 'Family', 1, 1, 0, ?, ?)`,
+    ).run(stamp, stamp);
+    app.db.query('INSERT INTO calendar_calendar_people (calendar_id, person_id) VALUES (?, ?)').run('family', nora.id);
+    app.db.query('INSERT INTO calendar_calendar_people (calendar_id, person_id) VALUES (?, ?)').run('family', eli.id);
+
+    const body = (await (await get(app, '?from=2026-11-22')).json()) as serverWeek.WallCalendarWeek;
+    expect(body.calendar_people?.family?.sort()).toEqual(['Eli', 'Nora'].sort());
+    const event = body.events.find((item) => item.title === 'Piano at the music school')!;
+    const sheetPeople = [...PEOPLE, person(nora.id, 'Nora'), person(eli.id, 'Eli')];
+    const model = buildWeek({ from: '2026-11-22', data: body, now: NOW, failed: false, person: null, people: sheetPeople });
+    const html = withFaces(createElement(WeekEventSheet, {
+      model,
+      data: body,
+      id: event.id,
+      day: '2026-11-24',
+      now: NOW,
+      people: sheetPeople,
+      weather: undefined,
+      dinner: undefined,
+      onClose: () => {},
+    }));
+    expect(html).toContain('Nora');
+    expect(html).toContain('Eli');
+    expect(html).not.toContain('The whole family');
+    app.db.close();
+  });
+
+  test('route: the wall can ask for an immediate refresh only from the house network', async () => {
+    setSystemTime(new Date(NOW));
+    const app = freshApp();
+    const outside = await app.fetch(
+      new Request('http://burrow.local/api/panel/m/calendar/refresh', { method: 'POST' }),
+      '192.168.1.1',
+    );
+    expect(outside.status).toBe(403);
+
+    const inside = await app.fetch(
+      new Request('http://burrow.local/api/panel/m/calendar/refresh', { method: 'POST' }),
+      '127.0.0.1',
+    );
+    expect(inside.status).toBe(200);
+    const state = await inside.json();
+    expect(state.feeds.map((feed: { id: string }) => feed.id).sort()).toEqual(['family', 'work']);
+    expect(state.feeds.every((feed: { state: string }) => feed.state === 'connected')).toBe(true);
     app.db.close();
   });
 

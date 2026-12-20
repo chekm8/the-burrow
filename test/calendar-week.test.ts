@@ -295,7 +295,10 @@ describe('the wrapper', () => {
     expect(helper).toContain('monthGrid(cursor)');
     expect(wrapper).toContain('() => fetchWindow(view, cursor, week)');
     expect(wrapper).toContain('api.calendarRange(fetchRange.from, fetchRange.to)');
-    expect(wrapper.match(/api\.calendarRange\(/g) ?? []).toHaveLength(1);
+    // The initial load and the manual refresh both read the same window; the
+    // refresh is an explicit second range request, not a second grid helper.
+    expect(wrapper.match(/api\.calendarRange\(fetchRange\.from, fetchRange\.to\)/g) ?? []).toHaveLength(2);
+    expect(wrapper).toContain('await api.calendarRefresh();');
   });
 
   test('Escape and the close callback dismiss only the sheet', () => {

@@ -19,7 +19,7 @@ export function Corners() {
   );
 }
 
-export function Masthead({ title, sub, small }: { title?: ReactNode; sub?: string; small?: boolean }) {
+export function Masthead({ title, sub, small, action }: { title?: ReactNode; sub?: ReactNode; small?: boolean; action?: ReactNode }) {
   return (
     <div className="masthead">
       <p className="wordmark" style={small ? { fontSize: 15 } : undefined}>
@@ -30,6 +30,7 @@ export function Masthead({ title, sub, small }: { title?: ReactNode; sub?: strin
         )}
       </p>
       {sub ? <p className="subline">{sub}</p> : null}
+      {action ? <div className="masthead-action">{action}</div> : null}
       <div className="rule" />
     </div>
   );

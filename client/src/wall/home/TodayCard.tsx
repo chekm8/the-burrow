@@ -69,6 +69,7 @@ export function TodayCard({ calendar, now, places: named }: {
   const places = named ?? shown;
   const people = places.includes('people');
   const dinnerOn = places.includes('dinner');
+  const mode = calendar?.panel_color_mode;
   const card = calendar
     ? todayCard(calendar, now, dinnerOn ? TODAY_BUDGET_WITH_DINNER : TODAY_BUDGET, people ? TODAY_ROW_PX_WITH_PEOPLE : TODAY_ROW_PX)
     : null;
@@ -79,7 +80,12 @@ export function TodayCard({ calendar, now, places: named }: {
       {!card ? <p className="wall-today-empty">The calendar is not on the wall</p> : (
         <>
           {card.rows.map((row) => (
-            <div key={row.id} className={`wall-ev wall-ev-${row.kind}${row.kind === 'later' && row.time === 'Now' ? ' wall-ev-now' : ''}`} data-today-row={row.kind}>
+            <div
+              key={row.id}
+              className={`wall-ev wall-ev-${row.kind}${row.kind === 'later' && row.time === 'Now' ? ' wall-ev-now' : ''}${mode === 'calendar' && row.color ? ' is-calendar-color' : ''}`}
+              data-today-row={row.kind}
+              style={mode === 'calendar' && row.color ? { boxShadow: `inset 4px 0 0 ${row.color}` } : undefined}
+            >
               <time>{row.time}</time>
               {people ? <span className="wall-place" data-place="people"><EventPeople title={row.title} past={row.kind === 'past'} work={workOf(calendar, row.id)} /></span> : null}
               <b>

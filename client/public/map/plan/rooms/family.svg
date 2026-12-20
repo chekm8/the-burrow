@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="400" viewBox="600 170 230 400">
+<rect x="0" y="0" width="1067" height="1067" fill="#f7f1e6"/>
+<g data-exterior="driveway"><rect x="980" y="250" width="65" height="600" fill="#d8cebd" stroke="#625647" stroke-width="2"/></g>
+<g data-exterior="sidewalk" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M1010 820V120H550" stroke="#c9bda8" stroke-width="44"/><path d="M1010 820V120H550" stroke="#ddd2c0" stroke-width="34"/></g>
+<g data-path-light="1" fill="#8a6d3b">
+<circle cx="1010" cy="790" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="1010" cy="710" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="1010" cy="630" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="1010" cy="550" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="1010" cy="470" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="1010" cy="390" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="1010" cy="310" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="1010" cy="230" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="960" cy="140" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="850" cy="125" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="740" cy="120" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="640" cy="120" r="5" fill="#8a6d3b" stroke="none"/>
+<circle cx="570" cy="120" r="5" fill="#8a6d3b" stroke="none"/>
+</g>
+<rect x="480" y="110" width="140" height="80" fill="#efe5d3" stroke="none"/>
+<g fill="none" stroke="#2d2923" stroke-width="5" stroke-linecap="square">
+<path data-wall="f1-west-house" d="M160 190L160 920"/>
+<path data-wall="f1-east-garage-a" d="M980 190L980 300"/>
+<path data-wall="f1-east-back-a" d="M980 450L980 650"/>
+<path data-wall="f1-east-back-b" d="M980 800L980 920"/>
+<path data-wall="f1-front-living" d="M160 190L520 190"/>
+<path data-wall="f1-front-family-garage" d="M570 190L980 190"/>
+<path data-wall="f1-back-house-a" d="M160 920L450 920"/>
+<path data-wall="f1-back-house-b" d="M570 920L980 920"/>
+<path data-wall="f1-living-foyer-a" d="M400 190L400 300"/>
+<path data-wall="f1-living-foyer-b" d="M400 370L400 560"/>
+<path data-wall="f1-foyer-family-a" d="M620 190L620 300"/>
+<path data-wall="f1-foyer-family-b" d="M620 370L620 560"/>
+<path data-wall="f1-family-garage-a" d="M810 190L810 300"/>
+<path data-wall="f1-family-garage-b" d="M810 380L810 560"/>
+<path data-wall="f1-living-kitchen-a" d="M160 575L220 575"/>
+<path data-wall="f1-living-kitchen-b" d="M300 575L400 575"/>
+<path data-wall="f1-foyer-dining-a" d="M400 575L480 575"/>
+<path data-wall="f1-foyer-dining-b" d="M560 575L620 575"/>
+<path data-wall="f1-family-laundry-a" d="M620 575L680 575"/>
+<path data-wall="f1-family-laundry-b" d="M750 575L810 575"/>
+<path data-wall="f1-garage-back" d="M810 575L980 575"/>
+<path data-wall="f1-kitchen-dining-a" d="M400 590L400 700"/>
+<path data-wall="f1-kitchen-dining-b" d="M400 770L400 920"/>
+<path data-wall="f1-dining-laundry-a" d="M620 590L620 640"/>
+<path data-wall="f1-dining-laundry-b" d="M620 730L620 760"/>
+<path data-wall="f1-dining-laundry-band" d="M620 760L620 800"/>
+<path data-wall="f1-dining-powder" d="M620 800L620 920"/>
+<path data-wall="f1-laundry-powder-a" d="M620 775L680 775"/>
+<path data-wall="f1-laundry-powder-b" d="M750 775L810 775"/>
+<path data-wall="f1-powder-back-a" d="M810 800L810 830"/>
+<path data-wall="f1-powder-back-b" d="M810 890L810 920"/>
+<path data-wall="f1-laundry-back" d="M810 590L810 800"/>
+</g>
+<g data-opening="front_door" data-kind="door"><path d="M520 190L485 225" data-door-leaf="front_door" stroke-width="2.083"/><path d="M570 190A50 50 0 0 1 485 225" data-door-swing="front_door" stroke-width="0.917"/><circle cx="520" cy="190" r="1.417" fill="#625647" stroke="none"/></g>
+<g data-opening="living_foyer_door" data-kind="door"><path d="M400 300L330 300" data-door-leaf="living_foyer_door" stroke-width="2.083"/><path d="M400 370A70 70 0 0 1 330 300" data-door-swing="living_foyer_door" stroke-width="0.917"/><circle cx="400" cy="300" r="1.417" fill="#625647" stroke="none"/></g>
+<g data-opening="foyer_family_door" data-kind="door"><path d="M620 300L550 300" data-door-leaf="foyer_family_door" stroke-width="2.083"/><path d="M620 370A70 70 0 0 1 550 300" data-door-swing="foyer_family_door" stroke-width="0.917"/><circle cx="620" cy="300" r="1.417" fill="#625647" stroke="none"/></g>
+<g data-opening="family_garage_door" data-kind="door"><path d="M810 300L730 300" data-door-leaf="family_garage_door" stroke-width="2.083"/><path d="M810 380A80 80 0 0 1 730 300" data-door-swing="family_garage_door" stroke-width="0.917"/><circle cx="810" cy="300" r="1.417" fill="#625647" stroke="none"/></g>
+<g data-opening="kitchen_dining_door" data-kind="door"><path d="M400 700L330 700" data-door-leaf="kitchen_dining_door" stroke-width="2.083"/><path d="M400 770A70 70 0 0 1 330 700" data-door-swing="kitchen_dining_door" stroke-width="0.917"/><circle cx="400" cy="700" r="1.417" fill="#625647" stroke="none"/></g>
+<g data-opening="laundry_powder_door" data-kind="door"><path d="M680 775L680 705" data-door-leaf="laundry_powder_door" stroke-width="2.083"/><path d="M750 775A70 70 0 0 0 680 705" data-door-swing="laundry_powder_door" stroke-width="0.917"/><circle cx="680" cy="775" r="1.417" fill="#625647" stroke="none"/></g>
+<g data-opening="powder_back_door" data-kind="door"><path d="M810 830L870 830" data-door-leaf="powder_back_door" stroke-width="2.083"/><path d="M810 890A60 60 0 0 0 870 830" data-door-swing="powder_back_door" stroke-width="0.917"/><circle cx="810" cy="830" r="1.417" fill="#625647" stroke="none"/></g>
+<g data-opening="dining_laundry_opening" data-kind="opening"><path d="M620 640L620 730" data-opening-edge="dining_laundry_opening" stroke="#625647" stroke-width="2"/></g>
+<g data-opening="dining_bay_window" data-kind="window"><rect x="450" y="870" width="120" height="50" fill="none" stroke="#567e86" stroke-width="2.5"/><path d="M490 870V920" stroke="#567e86" stroke-width="2.5"/><path d="M530 870V920" stroke="#567e86" stroke-width="2.5"/><path d="M450 895H570" stroke="#567e86" stroke-width="2.5"/></g>
+<g data-opening="garage_doorway" data-kind="door"><rect x="970" y="300" width="10" height="75" fill="none" stroke="#625647" stroke-width="2.083"/><rect x="970" y="375" width="10" height="75" fill="none" stroke="#625647" stroke-width="2.083"/><path d="M975 300V450" stroke="#625647" stroke-width="0.917"/><path d="M970 337.5H980M970 412.5H980" stroke="#625647" stroke-width="0.917"/></g>
+<g data-opening="back_gate" data-kind="door"><path d="M980 650L1033 703" data-door-leaf="back_gate_a" stroke-width="2.083"/><path d="M980 800L1033 747" data-door-leaf="back_gate_b" stroke-width="2.083"/><path d="M980 725A75 75 0 0 0 1033 703" data-door-swing="back_gate_a" stroke-width="0.917"/><path d="M980 725A75 75 0 0 1 1033 747" data-door-swing="back_gate_b" stroke-width="0.917"/><circle cx="980" cy="650" r="1.417" fill="#625647" stroke="none"/><circle cx="980" cy="800" r="1.417" fill="#625647" stroke="none"/></g>
+<g data-railing="porch_left" fill="none" stroke="#625647" stroke-width="1.25"><path d="M480 110V190" data-rail-center="porch_left"/><path d="M477.5 110V190" /><rect x="475.9" y="110" width="4.2" height="4.2" fill="#625647" stroke="none"/><rect x="475.9" y="150" width="4.2" height="4.2" fill="#625647" stroke="none"/><rect x="475.9" y="190" width="4.2" height="4.2" fill="#625647" stroke="none"/></g>
+<g data-railing="porch_right" fill="none" stroke="#625647" stroke-width="1.25"><path d="M620 110V190" data-rail-center="porch_right"/><path d="M622.5 110V190" /><rect x="621.9" y="110" width="4.2" height="4.2" fill="#625647" stroke="none"/><rect x="621.9" y="150" width="4.2" height="4.2" fill="#625647" stroke="none"/><rect x="621.9" y="190" width="4.2" height="4.2" fill="#625647" stroke="none"/></g>
+<g data-railing="porch_front" fill="none" stroke="#625647" stroke-width="1.25"><path d="M480 110H620" data-rail-center="porch_front"/><path d="M480 112.5H620" /><rect x="480" y="107.9" width="4.2" height="4.2" fill="#625647" stroke="none"/><rect x="520" y="107.9" width="4.2" height="4.2" fill="#625647" stroke="none"/><rect x="560" y="107.9" width="4.2" height="4.2" fill="#625647" stroke="none"/><rect x="615.9" y="107.9" width="4.2" height="4.2" fill="#625647" stroke="none"/></g>
+<g fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<g data-furniture="coffee-nook-table" data-kind="roundtable" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="154" y="590" width="52" height="48"/><circle cx="174" cy="614" r="24" fill="none" stroke="#766d60" stroke-width="1.7"/><rect x="154" y="602" width="24" height="24" fill="none" stroke="#766d60" stroke-width="1.4"/><rect x="182" y="602" width="24" height="24" fill="none" stroke="#766d60" stroke-width="1.4"/></g>
+<g data-furniture="kitchen-l-counter" data-kind="l-counter" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path data-counter-outline="1" d="M160 590L400 590L400 630L210 630L210 900L160 900Z"/><rect x="160" y="710" width="50" height="70" fill="none" stroke="#766d60" stroke-width="1.7"/><circle cx="175" cy="730" r="6" fill="none" stroke="#766d60" stroke-width="1.4"/><circle cx="195" cy="730" r="6" fill="none" stroke="#766d60" stroke-width="1.4"/><circle cx="175" cy="760" r="6" fill="none" stroke="#766d60" stroke-width="1.4"/><circle cx="195" cy="760" r="6" fill="none" stroke="#766d60" stroke-width="1.4"/><rect x="160" y="790" width="50" height="50" fill="none" stroke="#766d60" stroke-width="1.7"/><path d="M160 815H210" stroke="#766d60" stroke-width="1.1"/><path d="M185 790V840" stroke="#766d60" stroke-width="1.1"/><rect x="160" y="850" width="50" height="50" fill="none" stroke="#766d60" stroke-width="1.7"/><ellipse cx="185" cy="875" rx="12" ry="10" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M185 850V842" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="kitchen-island" data-kind="island" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="262" y="722" width="80" height="40"/><rect x="262" y="722" width="80" height="40" fill="none" stroke="#766d60" stroke-width="1.7"/></g>
+<g data-furniture="fridge" data-kind="fridge" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="156" y="861" width="36" height="34"/><rect x="156" y="861" width="36" height="34" fill="none" stroke="#766d60" stroke-width="1.7"/><path d="M156 878H192" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="dining" data-kind="roundtable" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="475" y="695" width="70" height="100"/><circle cx="510" cy="730" r="35" fill="none" stroke="#766d60" stroke-width="1.7"/><rect x="478" y="690" width="20" height="16" fill="none" stroke="#766d60" stroke-width="1.4"/><rect x="528" y="690" width="20" height="16" fill="none" stroke="#766d60" stroke-width="1.4"/><rect x="478" y="756" width="20" height="16" fill="none" stroke="#766d60" stroke-width="1.4"/><rect x="528" y="756" width="20" height="16" fill="none" stroke="#766d60" stroke-width="1.4"/></g>
+<g data-furniture="foyer-closet" data-kind="linen-closet" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="400" y="300" width="50" height="100"/><rect x="400" y="300" width="50" height="100" fill="none" stroke="#766d60" stroke-width="1.7"/><rect x="405" y="305" width="55" height="90" fill="none" stroke="#766d60" stroke-width="1.4"/><rect x="425" y="305" width="55" height="90" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M425 320V380" stroke="#766d60" stroke-width="1.1"/><path d="M455 320V380" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="living-sofa" data-kind="sofa" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="170" y="250" width="60" height="200"/><rect x="170" y="250" width="60" height="200" fill="none" stroke="#766d60" stroke-width="1.7"/><rect x="170" y="250" width="60" height="24" fill="none" stroke="#766d60" stroke-width="1.4"/><rect x="170" y="426" width="60" height="24" fill="none" stroke="#766d60" stroke-width="1.4"/></g>
+<g data-furniture="living-coffee-table" data-kind="table" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="300" y="350" width="60" height="60"/><rect x="300" y="350" width="60" height="60" fill="none" stroke="#766d60" stroke-width="1.4"/></g>
+<g data-furniture="family-sofa" data-kind="sofa" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="750" y="250" width="50" height="200"/><rect x="750" y="250" width="50" height="200" fill="none" stroke="#766d60" stroke-width="1.7"/><rect x="750" y="250" width="50" height="22" fill="none" stroke="#766d60" stroke-width="1.4"/><rect x="750" y="428" width="50" height="22" fill="none" stroke="#766d60" stroke-width="1.4"/></g>
+<g data-furniture="bookcase" data-kind="bookcase" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="640" y="250" width="60" height="140"/><rect x="640" y="250" width="60" height="140" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M640 290H700M640 330H700M640 370H700" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="garage-shelf" data-kind="shelf" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="820" y="300" width="40" height="160"/><rect x="820" y="300" width="40" height="160" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M820 340H860M820 400H860M820 460H860" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="laundry-washer" data-kind="washer" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="761" y="625" width="30" height="30"/><rect x="761" y="625" width="30" height="30" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M761 640H791" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="laundry-dryer" data-kind="dryer" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="729" y="625" width="30" height="30"/><rect x="729" y="625" width="30" height="30" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M729 640H759" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="powder-toilet" data-kind="toilet" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="763" y="837" width="26" height="26"/><rect x="763" y="837" width="26" height="26" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M763 850H789" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="powder-sink" data-kind="pedestal-sink" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="763" y="879" width="26" height="22"/><rect x="763" y="879" width="26" height="22" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M763 890H789" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="back-bench" data-kind="bench" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="868" y="862" width="60" height="24"/><rect x="868" y="862" width="60" height="24" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M868 874H928" stroke="#766d60" stroke-width="1.1"/></g>
+<g data-furniture="entry-bench" data-kind="entrybench" fill="none" stroke="#766d60" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect data-footprint="1" x="422" y="511" width="48" height="30"/><rect x="422" y="511" width="48" height="30" fill="none" stroke="#766d60" stroke-width="1.4"/><path d="M422 526H470" stroke="#766d60" stroke-width="1.1"/></g>
+</g>
+</svg>

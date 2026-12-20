@@ -3,7 +3,7 @@
    mockup's sheet (mockups/previews/wall-map-v1.html) under the wall's own bar,
    made bigger by ISC-18 (Alex, 2026-11-23: "I want the map bigger and the side
    panel needs to be collabsable"): a slim one-row bar, then the sheet 1888x998 at
-   16,76 on the 1920x1080 stage, panels 560 | 664 | 664; the side panel folds to a
+   16,76 on the 1920x1080 stage, panels 380 | 754 | 754; the side panel folds to a
    72 px strip and one floor fills what is left, turned sideways (ISC-19).
    The parchment paints its own ground, so every word on it takes the --ink scale.
    Colours are tokens only. Motion is opacity, transform, a clip and a stroke's
@@ -63,9 +63,9 @@
   backface-visibility: hidden;
   pointer-events: auto;
 }
-.wall-map-left { left: 0; width: 560px; background-position: 0 0; transform-origin: 100% 50%; border-radius: 6px 0 0 6px; }
-.wall-map-floor-1 { left: 560px; width: 664px; background-position: -560px 0; }
-.wall-map-floor-2 { left: 1224px; width: 664px; background-position: -1224px 0; transform-origin: 0 50%; border-radius: 0 6px 6px 0; }
+.wall-map-left { left: 0; width: 380px; background-position: 0 0; transform-origin: 100% 50%; border-radius: 6px 0 0 6px; }
+.wall-map-floor-1 { left: 380px; width: 754px; background-position: -380px 0; }
+.wall-map-floor-2 { left: 1134px; width: 754px; background-position: -1134px 0; transform-origin: 0 50%; border-radius: 0 6px 6px 0; }
 
 /* ── the fold (ISC-18): one tap folds the side panel to the strip, one tap on the strip brings it back ──
    The leaf is wiped from its right edge to the strip's width, the strip fades in over it, and the one
@@ -76,8 +76,8 @@
 .wall-map[data-wall-map-panel-moving] .wall-map-tab { pointer-events: none; }
 .wall-map-leaf.is-moving.is-folded { animation: wall-map-leaf-fold var(--motion-slow) var(--ease-in-out) both; }
 .wall-map-leaf.is-moving:not(.is-folded) { animation: wall-map-leaf-open var(--motion-slow) var(--ease-in-out) both; }
-@keyframes wall-map-leaf-fold { from { clip-path: inset(-40px calc(100% - 560px) -40px -40px); } to { clip-path: inset(-40px calc(100% - 72px) -40px -40px); } }
-@keyframes wall-map-leaf-open { from { clip-path: inset(-40px calc(100% - 72px) -40px -40px); } to { clip-path: inset(-40px calc(100% - 560px) -40px -40px); } }
+@keyframes wall-map-leaf-fold { from { clip-path: inset(-40px calc(100% - 380px) -40px -40px); } to { clip-path: inset(-40px calc(100% - 72px) -40px -40px); } }
+@keyframes wall-map-leaf-open { from { clip-path: inset(-40px calc(100% - 72px) -40px -40px); } to { clip-path: inset(-40px calc(100% - 380px) -40px -40px); } }
 .wall-map[data-wall-map-panel-moving][data-wall-map-panel='folded'] .wall-map-floors { animation: wall-map-floors-fold var(--motion-slow) var(--ease-in-out) both; }
 .wall-map[data-wall-map-panel-moving][data-wall-map-panel='open'] .wall-map-floors { animation: wall-map-floors-open var(--motion-slow) var(--ease-in-out) both; }
 @keyframes wall-map-floors-fold { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
@@ -131,21 +131,21 @@
 /* the fold's own button, at the foot of the panel under the key */
 .wall-map-fold {
   position: absolute;
-  left: 34px;
+  left: 20px;
   bottom: 22px;
-  width: 492px;
+  width: 340px;
   height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 0 24px;
+  gap: 10px;
+  padding: 0 14px;
   border: 2px solid var(--ink-2);
   border-radius: 32px;
   background-color: color-mix(in srgb, var(--surface) 55%, transparent);
   color: var(--ink);
   font: inherit;
-  font-size: 24px;
+  font-size: 18px;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
@@ -165,12 +165,12 @@
 }
 
 /* ── the cartouche ── */
-.wall-map-cart { position: absolute; left: 34px; top: 26px; width: 492px; height: 246px; text-align: center; color: var(--ink); }
+.wall-map-cart { position: absolute; left: 20px; top: 26px; width: 340px; height: 246px; text-align: center; color: var(--ink); }
 .wall-map-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .wall-map-frame path { fill: none; stroke: var(--ink-2); }
-.wall-map-l1 { position: absolute; left: 30px; right: 30px; top: 26px; margin: 0; font-size: 21px; letter-spacing: .16em; line-height: 1.2; color: var(--ink-2); }
-.wall-map-l2 { position: absolute; left: 10px; right: 10px; top: 58px; margin: 0; font-size: 52px; font-style: italic; font-weight: 400; line-height: 1.05; color: var(--ink); }
-.wall-map-l3 { position: absolute; left: 30px; right: 30px; top: 124px; margin: 0; font-size: 22px; font-style: italic; color: var(--ink-2); }
+.wall-map-l1 { position: absolute; left: 20px; right: 20px; top: 26px; margin: 0; font-size: 21px; letter-spacing: .16em; line-height: 1.2; color: var(--ink-2); }
+.wall-map-l2 { position: absolute; left: 10px; right: 10px; top: 58px; margin: 0; font-size: 38px; font-style: italic; font-weight: 400; line-height: 1.05; color: var(--ink); }
+.wall-map-l3 { position: absolute; left: 20px; right: 20px; top: 124px; margin: 0; font-size: 20px; font-style: italic; color: var(--ink-2); }
 .wall-map-wd { display: inline-block; white-space: nowrap; }
 .wall-map-ch { display: inline-block; }
 .wall-map-replay {
@@ -196,7 +196,7 @@
 .wall-map-replay svg { width: 28px; height: 28px; fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; }
 
 /* ── the left panel's sections: spells, the key ── */
-.wall-map-sec { position: absolute; left: 34px; width: 492px; color: var(--ink); }
+.wall-map-sec { position: absolute; left: 20px; width: 340px; color: var(--ink); }
 .wall-map-sec h3 {
   display: flex;
   justify-content: space-between;
@@ -205,22 +205,22 @@
   padding-bottom: 6px;
   border-bottom: 1.5px solid color-mix(in srgb, var(--ink-2) 35%, transparent);
   color: var(--gold-ink);
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: .26em;
 }
-.wall-map-sec h3 em { color: var(--ink-2); font-size: 20px; font-weight: 400; letter-spacing: .02em; }
+.wall-map-sec h3 em { color: var(--ink-2); font-size: 18px; font-weight: 400; letter-spacing: .02em; }
 .wall-map-spells { top: 296px; }
 .wall-map-none { margin: 16px 0 0; color: var(--ink-2); font-size: 24px; font-style: italic; }
 .wall-map-spell {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 18px;
-  width: 492px;
+  gap: 12px;
+  width: 340px;
   height: 82px;
   margin-top: 12px;
-  padding: 0 20px;
+  padding: 0 14px;
   border: 2px solid var(--ink-2);
   border-radius: 12px;
   background-color: color-mix(in srgb, var(--surface) 55%, transparent);
@@ -229,21 +229,21 @@
     inset 0 0 0 6.5px color-mix(in srgb, var(--ink-2) 30%, transparent);
   color: var(--ink);
   font: inherit;
-  font-size: 30px;
+  font-size: 26px;
   line-height: 1.1;
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
 }
-.wall-map-spell svg { flex: none; width: 40px; height: 40px; fill: var(--gold); stroke: var(--ink-2); stroke-width: 1.2; }
-.wall-map-spell i { margin-left: auto; color: var(--ink-2); font-size: 21px; white-space: nowrap; }
+.wall-map-spell svg { flex: none; width: 32px; height: 32px; fill: var(--gold); stroke: var(--ink-2); stroke-width: 1.2; }
+.wall-map-spell i { margin-left: auto; color: var(--ink-2); font-size: 18px; white-space: nowrap; }
 /* Casting is told by its word ("casting…") and a heavier frame, not by colour alone. */
 .wall-map-spell.is-casting { border-width: 4px; background-color: var(--surface); }
 .wall-map-spell:disabled { cursor: default; }
 .wall-map-spell:active:not(:disabled) { scale: .98; }
 .wall-map-spell-page {
   display: block;
-  width: 492px;
+  width: 340px;
   min-height: 64px;
   margin-top: 12px;
   border: 2px dashed var(--ink-2);
@@ -257,7 +257,7 @@
 }
 .wall-map-key { top: 638px; }
 .wall-map-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin-top: 12px; }
-.wall-map-row { display: flex; align-items: center; gap: 12px; height: 46px; color: var(--ink); font-size: 22px; white-space: nowrap; }
+.wall-map-row { display: flex; align-items: center; gap: 12px; height: 46px; color: var(--ink); font-size: 20px; white-space: nowrap; }
 .wall-map-g { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 46px; }
 .wall-map-key-candle { overflow: visible; }
 .wall-map-key-candle .line { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
@@ -283,9 +283,9 @@
 .wall-map-lines {
   position: absolute;
   z-index: 12;
-  left: 34px;
+  left: 20px;
   bottom: 108px;
-  width: 492px;
+  width: 360px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -293,9 +293,9 @@
 }
 /* With a line up, the key's rows under it are covered whole, never peeking between two lines. */
 .wall-map-lines:not(:empty) {
-  left: 24px;
+  left: 20px;
   bottom: 98px;
-  width: 512px;
+  width: 340px;
   padding: 10px;
   border-radius: 12px;
   background-color: var(--surface-2);
@@ -618,3 +618,46 @@
 @keyframes wall-map-unfold-left { from { transform: rotateY(96deg); opacity: 0; } 30% { opacity: 1; } to { transform: none; opacity: 1; } }
 @keyframes wall-map-unfold-right { from { transform: rotateY(-96deg); opacity: 0; } 30% { opacity: 1; } to { transform: none; opacity: 1; } }
 @keyframes wall-map-settle { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* The floor box is a viewport: at 100% the map fills it; zoom enlarges the inner map and the box scrolls,
+   so the house never crops the plan and there is a way to pan when zoomed. */
+.wall-map-floor-viewport { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ink-2) transparent; }
+.wall-map-floor-scale { position: relative; }
+.wall-map-floor-content { position: relative; transform-origin: 0 0; will-change: transform; }
+
+/* Zoom controls, at the sheet's foot where both maps leave room. */
+.wall-map-zoom {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 30;
+  padding: 6px;
+  border: 2px solid var(--ink-2);
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+  box-shadow: 0 10px 24px var(--wall-shade-2);
+  color: var(--ink);
+}
+.wall-map-zoom button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid color-mix(in srgb, var(--ink-2) 45%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.wall-map-zoom button:hover { background-color: color-mix(in srgb, var(--ink-2) 10%, transparent); }
+.wall-map-zoom span { min-width: 58px; text-align: center; font-size: 20px; font-variant-numeric: tabular-nums; }
+/* Each map carries its own control, pinned to that map's panel; the folded map keeps one in its column. */
+.wall-map-zoom-floor { left: auto; right: 16px; bottom: 16px; transform: none; }
+.wall-map-zoom-side { top: 470px; bottom: auto; }

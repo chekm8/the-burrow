@@ -75,6 +75,28 @@
 
 /* the corner: is the calendar up to date, in words */
 .wall-week-corner { position: absolute; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; text-align: right; color: var(--on-bg); overflow: clip; }
+/* the corner is a button when a calendar can answer; the unstyled reset keeps the status looking the same */
+button.wall-week-corner { border: 0; background: none; font: inherit; padding: 0; cursor: pointer; }
+button.wall-week-corner:focus-visible { outline: 2px solid var(--on-accent); outline-offset: 2px; }
+.wall-week-refresh {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 3.5;
+  opacity: 0.8;
+}
+button.wall-week-corner:hover .wall-week-refresh { opacity: 1; }
+.wall-week-refresh-notice {
+  position: absolute;
+  left: 8px;
+  top: 108px;
+  color: var(--on-accent);
+  font-size: 20px;
+  white-space: nowrap;
+}
 .wall-week-corner b { display: flex; align-items: center; gap: 4px; font-size: 22px; font-weight: 600; line-height: 26px; white-space: nowrap; }
 .wall-week-corner span { color: var(--on-bg-2); font-size: 20px; line-height: 24px; white-space: nowrap; }
 .wall-week-corner .wall-week-ico { width: 30px; height: 30px; stroke: var(--on-ok); stroke-width: 5; }
@@ -183,6 +205,16 @@
   background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--surface) 12%, transparent) 0 6px, transparent 6px 14px);
 }
 .wall-week-abar.is-past { background-color: var(--surface-3); background-image: none; color: var(--ink-2); box-shadow: inset 6px 0 0 var(--cal-family); }
+/* The Keeper's panel theme: the stripe is the event's calendar color. */
+.wall-week-abar.is-calendar-color:not(.is-past)::before, .wall-week-blk.is-calendar-color:not(.is-past)::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  border-radius: 8px 0 0 8px;
+  background: var(--cal-event);
+  pointer-events: none;
+}
 .wall-week-abar.is-past small { color: var(--ink-2); }
 .wall-week-abar.runs-in { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .wall-week-abar.runs-on { border-top-right-radius: 0; border-bottom-right-radius: 0; }

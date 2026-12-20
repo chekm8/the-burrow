@@ -89,6 +89,25 @@ export function oauthClientFor(id: CalendarFeedId): OAuthClient | null {
   return pair(own[0], own[1]) ?? pair(shared[0], shared[1]);
 }
 
+/**
+ * The Google account every calendar discovery and selection uses.
+ *
+ * Phase 1 deliberately has one account: the admin sees the calendars visible
+ * to the read-only credential, then binds them to family members. The family
+ * token is the primary one (it is the one this house uses for its mirror);
+ * the work token is only a fallback when no family token exists, and it must
+ * still pass the read-only scope check in `accessToken`.
+ *
+ * No calendar id is needed here: discovery asks Google for the whole list,
+ * and selection stores the ids the admin chooses. This is what lets a
+ * workspace hold several calendars under one credential.
+ */
+export function primaryCredential(): { client: OAuthClient; refreshToken: string } | null {
+  const refreshToken = envValue('BURROW_CAL_FAMILY_REFRESH_TOKEN') ?? envValue('BURROW_CAL_WORK_REFRESH_TOKEN');
+  const client = oauthClientFor('family') ?? oauthClientFor('work');
+  return refreshToken && client ? { client, refreshToken } : null;
+}
+
 /** Why a feed cannot refresh, naming every setting that would fix it. */
 export function missingClientMessage(id: CalendarFeedId): string {
   const { own, shared } = clientEnvNames(id);
@@ -105,6 +124,20 @@ export function pollMs(): number {
 }
 
 export function feedConfig(id: CalendarFeedId): FeedConfig {
+  if (id !== 'family' && id !== 'work') {
+    // A selected Google calendar is synced with the primary read-only account,
+    // not with the legacy family/work pair. `selectedFeedConfig` is the real
+    // path; this fallback keeps old callers honest and dormant.
+    return {
+      id,
+      refreshToken: null,
+      calendarId: null,
+      configured: false,
+      client: null,
+      username: null,
+      labelOverride: null,
+    };
+  }
   if (id === 'family') {
     const refreshToken = envValue('BURROW_CAL_FAMILY_REFRESH_TOKEN');
     const calendarId = envValue('BURROW_CAL_FAMILY_CALENDAR_ID');
@@ -132,6 +165,37 @@ export function feedConfig(id: CalendarFeedId): FeedConfig {
     username: envValue('BURROW_CAL_WORK_PERSON') ?? DEFAULT_WORK_USERNAME,
     labelOverride: envValue('BURROW_CAL_WORK_LABEL'),
   };
+}
+
+/**
+ * The credential for one selected calendar: the primary read-only account,
+ * with the Google calendar id as both the feed id and the calendar id.
+ * This is the phase 2 bridge from the admin's selection to the legacy sync
+ * engine; it never uses a write-capable token.
+ */
+export function selectedFeedConfig(db: DB, googleCalendarId: CalendarFeedId): FeedConfig | null {
+  if (googleCalendarId === 'family' || googleCalendarId === 'work') return feedConfig(googleCalendarId);
+  const row = feedRow(db, googleCalendarId);
+  if (!row) return null;
+  const credential = primaryCredential();
+  if (!credential) return null;
+  return {
+    id: googleCalendarId,
+    refreshToken: credential.refreshToken,
+    calendarId: googleCalendarId,
+    configured: true,
+    client: credential.client,
+    username: null,
+    labelOverride: null,
+  };
+}
+
+/** Selected calendars as configs, in display order. */
+export function selectedFeedConfigs(db: DB): FeedConfig[] {
+  return feedRows(db)
+    .filter((row) => row.id !== 'family' && row.id !== 'work')
+    .map((row) => selectedFeedConfig(db, row.id))
+    .filter((config): config is FeedConfig => config !== null);
 }
 
 /**
@@ -236,14 +300,12 @@ export function feedRow(db: DB, id: CalendarFeedId): FeedRow | null {
 }
 
 export function feedRows(db: DB): FeedRow[] {
-  const rows = db
-    .query<FeedRow, []>(`SELECT ${FEED_COLUMNS} FROM calendar_feeds`)
+  return db
+    .query<FeedRow, []>(
+      `SELECT ${FEED_COLUMNS} FROM calendar_feeds
+        ORDER BY CASE id WHEN 'family' THEN 0 WHEN 'work' THEN 1 ELSE 2 END, id`,
+    )
     .all();
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  return FEED_IDS.flatMap((id) => {
-    const row = byId.get(id);
-    return row ? [row] : [];
-  });
 }
 
 /**
@@ -280,9 +342,61 @@ function labelFor(db: DB, config: FeedConfig): string {
 }
 
 function personOf(db: DB, row: FeedRow): { id: string; name: string } | null {
-  if (!row.person_id) return null;
-  const user = getUser(db, row.person_id);
+  if (row.person_id) {
+    const user = getUser(db, row.person_id);
+    if (user) return { id: user.id, name: user.name };
+  }
+  // Phase 2: a selected calendar's binding lives in calendar_feed_people, not
+  // in the legacy person_id column. Show the first binder as the feed's person;
+  // multi-person calendars are still labeled by their own feed, so the UI does
+  // not need a composite here.
+  const link = db
+    .query<{ person_id: string }, [string]>(
+      'SELECT person_id FROM calendar_feed_people WHERE feed_id = ? ORDER BY person_id LIMIT 1',
+    )
+    .get(row.id);
+  if (!link) return null;
+  const user = getUser(db, link.person_id);
   return user ? { id: user.id, name: user.name } : null;
+}
+
+/**
+ * Every person a feed is bound to, by the names the wall already knows. The
+ * admin's binding is the source (`calendar_calendar_people`); the legacy
+ * `calendar_feeds.person_id` covers the built-in family/work feeds. The wall
+ * uses these names, not internal ids, to decide an event's WHO.
+ */
+export function calendarPeopleNames(db: DB, feedIds: readonly string[]): Record<string, string[]> {
+  if (feedIds.length === 0) return {};
+  const placeholders = feedIds.map(() => '?').join(',');
+  const rows = db
+    // guests: filtered by helper: guest bindings are dropped and names pass
+    // through maskGuest, the one name seam, before they leave this function.
+    .query<{ feed_id: string; person_id: string; name: string }, string[]>(
+      `SELECT f.id AS feed_id, u.id AS person_id, u.name
+         FROM calendar_feeds f
+         LEFT JOIN calendar_calendar_people p ON p.calendar_id = f.id
+         LEFT JOIN users u ON u.id = p.person_id
+        WHERE f.id IN (${placeholders}) AND u.id IS NOT NULL AND u.role <> 'guest'
+        UNION
+       SELECT f.id AS feed_id, u.id AS person_id, u.name
+         FROM calendar_feeds f
+         JOIN users u ON u.id = f.person_id
+        WHERE f.id IN (${placeholders}) AND f.person_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM users u2 WHERE u2.id = f.person_id AND u2.role <> 'guest')`,
+    )
+    .all(...feedIds, ...feedIds);
+  const people = rows
+    .filter((row) => guestVisible(db, row.person_id, null))
+    .map((row) => ({ feed_id: row.feed_id, id: row.person_id, name: row.name }))
+    .map((person) => maskGuest(db, person, null));
+  const byFeed = new Map<string, Set<string>>();
+  for (const person of people) {
+    const names = byFeed.get(person.feed_id) ?? new Set<string>();
+    names.add(person.name);
+    byFeed.set(person.feed_id, names);
+  }
+  return Object.fromEntries([...byFeed].map(([id, names]) => [id, [...names].sort()]));
 }
 
 export function isStale(lastSyncedAt: string | null, at: number): boolean {
@@ -318,15 +432,20 @@ export function viewFeed(db: DB, row: FeedRow, at: number): CalendarFeed {
  * which reads as "there is no calendar here".
  */
 export function viewFeeds(db: DB, at: number): CalendarFeed[] {
-  const rows = new Map(feedRows(db).map((row) => [row.id, row]));
-  return FEED_IDS.map((id) => {
+  const feedList = feedRows(db);
+  const rows = new Map(feedList.map((row) => [row.id, row] as const));
+  const ids: CalendarFeedId[] = [...FEED_IDS];
+  for (const row of feedList) {
+    if (row.id !== 'family' && row.id !== 'work') ids.push(row.id);
+  }
+  return ids.map((id) => {
     const row = rows.get(id);
     if (row) return viewFeed(db, row, at);
-    const config = feedConfig(id);
+    const config = id === 'family' || id === 'work' ? feedConfig(id) : null;
     return {
       id,
-      label: labelFor(db, config),
-      person: boundPerson(db, config),
+      label: config ? labelFor(db, config) : id,
+      person: config ? boundPerson(db, config) : null,
       state: 'not_connected' as const,
       account_email: null,
       last_synced_at: null,
@@ -485,8 +604,75 @@ export function seedFeeds(db: DB, at: number): void {
 
 /** Feed rows, seeding them first if the worker has not run in this process. */
 export function ensureFeeds(db: DB, at: number = Date.now()): void {
-  const count = db
-    .query<{ n: number }, []>('SELECT COUNT(*) AS n FROM calendar_feeds')
-    .get()!.n;
-  if (count < FEED_IDS.length) seedFeeds(db, at);
+  const missingLegacy = FEED_IDS.some((id) => !feedRow(db, id));
+  if (missingLegacy) seedFeeds(db, at);
+  seedSelectedFeeds(db, at);
+}
+
+type SelectionRow = {
+  google_calendar_id: string;
+  label: string;
+};
+
+/**
+ * Phase 2 bridge: every selected calendar has a feed row and the right
+ * bindings. Seeding is idempotent and never clears a healthy mirror; it does
+ * remove feed rows (and their events) for calendars that are no longer
+ * selected, because keeping those copies would violate the unselect rule.
+ */
+export function seedSelectedFeeds(db: DB, at: number = Date.now()): void {
+  const stamp = new Date(at).toISOString();
+  const selections = db
+    .query<SelectionRow, []>(
+      'SELECT google_calendar_id, label FROM calendar_calendars ORDER BY position, google_calendar_id',
+    )
+    .all();
+  const selected = new Set(selections.map((row) => row.google_calendar_id));
+
+  db.transaction(() => {
+    for (const selection of selections) {
+      const existing = feedRow(db, selection.google_calendar_id);
+      if (existing) {
+        db.query('UPDATE calendar_feeds SET label = ?, updated_at = ? WHERE id = ?').run(
+          selection.label,
+          stamp,
+          selection.google_calendar_id,
+        );
+      } else {
+        db.query(
+          `INSERT INTO calendar_feeds
+             (id, person_id, label, account_email, state, last_synced_at,
+              last_error, paused_at, attempts, next_attempt_at, updated_at)
+           VALUES (?, NULL, ?, NULL, 'not_connected', NULL, NULL, NULL, 0, NULL, ?)`,
+        ).run(selection.google_calendar_id, selection.label, stamp);
+      }
+
+      // Bindings are the selection's, not the feed row's history.
+      db.query('DELETE FROM calendar_feed_people WHERE feed_id = ?').run(selection.google_calendar_id);
+      const people = db
+        .query<{ person_id: string }, [string]>(
+          'SELECT person_id FROM calendar_calendar_people WHERE calendar_id = ? ORDER BY person_id',
+        )
+        .all(selection.google_calendar_id);
+      for (const person of people) {
+        db.query('INSERT OR IGNORE INTO calendar_feed_people (feed_id, person_id) VALUES (?, ?)').run(
+          selection.google_calendar_id,
+          person.person_id,
+        );
+      }
+    }
+
+    const orphans = db
+      .query<{ id: string }, []>(
+        `SELECT id FROM calendar_feeds
+          WHERE id NOT IN (SELECT google_calendar_id FROM calendar_calendars)
+            AND id NOT IN ('family', 'work')`,
+      )
+      .all();
+    for (const orphan of orphans) {
+      db.query('DELETE FROM calendar_events WHERE feed_id = ?').run(orphan.id);
+      db.query('DELETE FROM calendar_feed_people WHERE feed_id = ?').run(orphan.id);
+      db.query('DELETE FROM calendar_feeds WHERE id = ?').run(orphan.id);
+    }
+  })();
 }

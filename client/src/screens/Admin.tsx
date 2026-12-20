@@ -959,6 +959,13 @@ function PeopleArea() {
             >
               Reset password
             </button>
+            <a
+              className="ad-button btn btn-quiet"
+              href={`/tasks/keeper?user=${encodeURIComponent(editingPerson.id)}`}
+              title={`Open ${editingPerson.name}’s task wall PIN`}
+            >
+              Task wall PIN
+            </a>
             {editingPerson.role !== 'admin' && !editingPerson.disabled_at ? (
               <button
                 className="ad-button btn btn-quiet"

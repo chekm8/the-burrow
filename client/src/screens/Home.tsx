@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   api,
+  calendarCanRefresh,
   isRefusal,
   type CalendarDayView,
   type DevotionFace,
@@ -38,6 +39,9 @@ export function Home({ me, go }: Props) {
   const [people, setPeople] = useState<FamilyPerson[]>(() => kept(() => api.people()) ?? []);
   const [zoneCountdown, setZoneCountdown] = useState<'morning' | 'evening' | 'anytime' | null>(null);
   const [withheld, setWithheld] = useState<ReadonlySet<string>>(() => keptPage(() => api.home())?.withheld ?? NONE);
+  const [calendar, setCalendar] = useState<CalendarDayView | null>(() => keptPage(() => api.home())?.value.widgets.calendar ?? null);
+  const [calendarRefreshing, setCalendarRefreshing] = useState(false);
+  const [calendarRefreshFailed, setCalendarRefreshFailed] = useState(false);
   const [homeFailed, setHomeFailed] = useState(false);
   const now = new Date();
 
@@ -47,6 +51,7 @@ export function Home({ me, go }: Props) {
     api.home().then((home) => {
       if (!current) return;
       setWidgets(home.widgets);
+      setCalendar(home.widgets.calendar ?? null);
       setWithheld(NONE);
       setHomeFailed(false);
     }).catch((error) => {
@@ -57,6 +62,21 @@ export function Home({ me, go }: Props) {
     return () => { current = false; };
   }, [me.id, me.role]);
   const held = { calendar: withheld.has('widgets.calendar'), failed: homeFailed };
+
+  async function refreshCalendar(): Promise<void> {
+    if (calendarRefreshing) return;
+    setCalendarRefreshing(true);
+    setCalendarRefreshFailed(false);
+    try {
+      await api.calendarRefresh();
+      setCalendar(await api.calendarToday());
+    } catch {
+      // Keep the mirror already on screen; say the immediate refresh failed.
+      setCalendarRefreshFailed(true);
+    } finally {
+      setCalendarRefreshing(false);
+    }
+  }
 
   const mine = people.find((person) => person.id === me.id);
   const young = isYoungReader({ role: me.role, birthday: mine?.birthday }, now);
@@ -98,10 +118,13 @@ export function Home({ me, go }: Props) {
               </section>
             ) : null}
             <HomeHouse
-              calendar={widgets.calendar ?? null}
+              calendar={calendar}
               pensieve={widgets.pensieve}
               held={held}
               go={go}
+              onRefreshCalendar={refreshCalendar}
+              refreshingCalendar={calendarRefreshing}
+              refreshCalendarFailed={calendarRefreshFailed}
             />
           </div>
         </div>
@@ -268,6 +291,9 @@ export function HomeHouse({
   now = new Date(),
   pensieve,
   held,
+  onRefreshCalendar,
+  refreshingCalendar = false,
+  refreshCalendarFailed = false,
 }: {
   calendar: CalendarDayView | null;
   telly?: unknown;
@@ -278,6 +304,9 @@ export function HomeHouse({
   now?: Date;
   pensieve?: PensieveWidget;
   held?: { calendar: boolean; telly?: boolean; failed: boolean };
+  onRefreshCalendar?: () => void;
+  refreshingCalendar?: boolean;
+  refreshCalendarFailed?: boolean;
 }) {
   const calendarHeld = !calendar && held?.calendar === true;
   if (!calendar && !pensieve && !calendarHeld) return null;
@@ -286,15 +315,33 @@ export function HomeHouse({
       <SectionHead id="home-house" title="The house" />
       <div className="home-sheet home-house">
         {calendar ? (
-          <button className="home-hrow" type="button" data-href="/calendar" onClick={() => go('/calendar')}>
-            <span className="home-hk">Today</span>
-            <span className="home-hv home-hv-cal" ref={(el) => recordFootprint('today.calendar', el)}><CalendarDayBody view={calendar} surface="card" now={now} /></span>
-          </button>
+          <div className="home-hrow">
+            <button className="home-hrow-main" type="button" data-href="/calendar" onClick={() => go('/calendar')}>
+              <span className="home-hk">Today</span>
+              <span className="home-hv home-hv-cal" ref={(el) => recordFootprint('today.calendar', el)}><CalendarDayBody view={calendar} surface="card" now={now} /></span>
+            </button>
+            {onRefreshCalendar && calendarCanRefresh(calendar.feeds) ? (
+              <button
+                className="home-cal-refresh"
+                type="button"
+                onClick={onRefreshCalendar}
+                disabled={refreshingCalendar}
+                aria-busy={refreshingCalendar ? 'true' : 'false'}
+                aria-label={refreshingCalendar ? 'Refreshing calendars' : 'Refresh calendars now'}
+                title={refreshingCalendar ? 'Refreshing calendars…' : 'Refresh calendars now'}
+              >
+                <Icon name="refresh" className="i" />
+              </button>
+            ) : null}
+          </div>
         ) : calendarHeld ? (
           <button className="home-hrow" type="button" data-href="/calendar" onClick={() => go('/calendar')}>
             <span className="home-hk">Today</span>
             <HeldValue id="today.calendar" className="home-hv home-hv-cal" failed={held?.failed === true} />
           </button>
+        ) : null}
+        {refreshCalendarFailed ? (
+          <p className="home-cal-refresh-note" role="status">The calendars could not be refreshed just now.</p>
         ) : null}
         {pensieve ? <PensieveHomeRow widget={pensieve} go={go} now={now} /> : null}
       </div>
@@ -336,3 +383,4 @@ export function HomeReadTogether({ faces }: { faces: DevotionFace[] | null }) {
     </section>
   );
 }
+

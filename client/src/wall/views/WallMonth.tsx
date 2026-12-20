@@ -12,12 +12,13 @@
  * day card steps its type down, then into columns, until every row fits, and
  * pages a day too full even so (day-sheet.ts).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { MapWeather } from '../../api.ts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { api, calendarCanRefresh, type MapWeather } from '../../api.ts';
+import { Icon } from '../../icons.tsx';
 import { EventPeople } from '../people/EventPeople.tsx';
 import { EventRings } from '../people/EventRings.tsx';
 import { facesChosen, useWallPeople } from '../people/faces.tsx';
-import { eventFaces } from '../people/match.ts';
+import { eventFaces, resolvePersonIds } from '../people/match.ts';
 import { DayForecast } from '../weather/DayForecast.tsx';
 import {
   capLanes,
@@ -49,9 +50,13 @@ import { fitPageWords, windowStarts } from './fit-rows.ts';
 
 const WEEKDAY_HEADS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
 
+/** The event color the panel shows as its stripe. */
+const colorStyle = (color: string | null | undefined): CSSProperties =>
+  ({ ['--cal-event' as string]: color ?? undefined }) as CSSProperties;
+
 // ── reading ──
 
-export type WallMonthRead = { data: WallCalendarMonth | null; failed: boolean; kept: KeptWindow | null };
+export type WallMonthRead = { data: WallCalendarMonth | null; failed: boolean; kept: KeptWindow | null; refresh: () => Promise<void> };
 
 /**
  * The month on screen and every month read so far. Reads the shown month on
@@ -74,7 +79,11 @@ export function useWallMonth(cursor: MonthCursor): WallMonthRead {
   }), []);
   useEffect(() => reader.start(() => current.current, (run, ms) => window.setTimeout(run, ms), (id) => window.clearTimeout(id)), [reader]);
   useEffect(() => { void reader.read(key); }, [reader, key]);
-  return { data: store.answers[key] ?? null, failed: store.failed[key] === true, kept: store.kept };
+  const refresh = useCallback(async () => {
+    await api.panelCalendarRefresh();
+    await reader.read(key);
+  }, [reader, key]);
+  return { data: store.answers[key] ?? null, failed: store.failed[key] === true, kept: store.kept, refresh };
 }
 
 // ── small marks ──
@@ -134,20 +143,26 @@ function cellLabel(cell: MonthCell, longName: string, unsure: boolean): string {
 
 /**
  * An event's faces on its line or bar (run ISA wall-kit F1, ISC-12 to ISC-16;
- * approved mockup beats-10-month.html): the people its title names, or the whole family's mark,
- * a work event its person's face first. Nothing until a parent has chosen someone's face (facesChosen,
- * the Today card's rule), so until then the month is drawn exactly as it was before faces.
+ * approved mockup beats-10-month.html): a feed's bound people first, then the
+ * people its title names, or the whole family's mark when it names none; a
+ * work event its person's face first. Nothing until a parent has chosen
+ * someone's face (facesChosen, the Today card's rule), so until then the month
+ * is drawn exactly as it was before faces.
  */
-function MonthFaces({ title, work, model, size }: { title: string; work: boolean; model: MonthModel; size: 'chip' | 'tiny' }) {
+function MonthFaces({ title, work, bound_people, model, size }: { title: string; work: boolean; bound_people?: string[]; model: MonthModel; size: 'chip' | 'tiny' }) {
   const people = useWallPeople();
   if (!facesChosen(people)) return null;
-  return <EventRings faces={eventFaces(title, people, work ? model.workPerson : null)} size={size} />;
+  return <EventRings faces={eventFaces(title, people, work ? model.workPerson : null, resolvePersonIds(bound_people ?? [], people))} size={size} />;
 }
 
-function Chip({ chip, work, model }: { chip: MonthChip; work: string; model: MonthModel }) {
+function Chip({ chip, work, model, colors }: { chip: MonthChip; work: string; model: MonthModel; colors: boolean }) {
   const owner = workOwner(work);
   return (
-    <div className={`wall-month-chip${chip.work ? ' is-work' : ''}${chip.done ? ' is-done' : ''}${chip.dates ? ' has-dates' : ''}`} data-month-chip="">
+    <div
+      className={`wall-month-chip${chip.work ? ' is-work' : ''}${chip.done ? ' is-done' : ''}${chip.dates ? ' has-dates' : ''}${colors && chip.color ? ' is-calendar-color' : ''}`}
+      data-month-chip=""
+      style={colorStyle(chip.color)}
+    >
       <span>
         <time>{chip.time}</time>
         {/* Real spaces either side of the dates, so the line breaks between words, never inside the title. */}
@@ -155,29 +170,33 @@ function Chip({ chip, work, model }: { chip: MonthChip; work: string; model: Mon
         {chip.work ? <WorkCase label={owner ? `${owner}'s work` : 'Work'} /> : null}
         {chip.title}
       </span>
-      <MonthFaces title={chip.title} work={chip.work} model={model} size="chip" />
+      <MonthFaces title={chip.title} work={chip.work} bound_people={chip.bound_people} model={model} size="chip" />
     </div>
   );
 }
 
-function Bar({ bar, mark, model }: { bar: MonthBar; mark: string; model: MonthModel }) {
-  const cls = ['wall-month-bar', bar.past ? 'is-past' : bar.work ? 'is-work' : 'is-family', bar.startsHere ? '' : 'runs-in', bar.endsHere ? '' : 'runs-on']
+function Bar({ bar, mark, model, colors }: { bar: MonthBar; mark: string; model: MonthModel; colors: boolean }) {
+  const cls = ['wall-month-bar', bar.past ? 'is-past' : bar.work ? 'is-work' : 'is-family', colors && bar.color ? 'is-calendar-color' : '', bar.startsHere ? '' : 'runs-in', bar.endsHere ? '' : 'runs-on']
     .filter(Boolean).join(' ');
   return (
-    <div className={cls} data-month-bar={bar.id} style={{ gridColumn: `${bar.from + 1} / ${bar.to + 2}`, gridRow: bar.lane + 2 }}>
+    <div
+      className={cls}
+      data-month-bar={bar.id}
+      style={{ ...colorStyle(bar.color), gridColumn: `${bar.from + 1} / ${bar.to + 2}`, gridRow: bar.lane + 2 }}
+    >
       {bar.startsHere ? null : <Arrow way="left" />}
       {bar.work ? <b className="wall-month-tag">{mark}</b> : null}
       <span className="wall-month-bar-title">
         {bar.title}
         {bar.range ? <span className="wall-month-range"> · {bar.range}</span> : null}
       </span>
-      {bar.startsHere ? <MonthFaces title={bar.title} work={bar.work} model={model} size="chip" /> : null}
+      {bar.startsHere ? <MonthFaces title={bar.title} work={bar.work} bound_people={bar.bound_people} model={model} size="chip" /> : null}
       {bar.endsHere ? null : <Arrow way="right" />}
     </div>
   );
 }
 
-function Week({ week, model, shown, longName, onOpen, showQuiet, weather, now }: {
+function Week({ week, model, shown, longName, onOpen, showQuiet, weather, now, colors }: {
   week: MonthWeek;
   model: MonthModel;
   shown: (day: string) => number;
@@ -187,6 +206,7 @@ function Week({ week, model, shown, longName, onOpen, showQuiet, weather, now }:
   /** The panel's weather: each coming day's tile carries its forecast (run ISA wall-kit ISC-31). */
   weather?: MapWeather;
   now: number;
+  colors: boolean;
 }) {
   const mark = workMark(model.work);
   return (
@@ -226,18 +246,18 @@ function Week({ week, model, shown, longName, onOpen, showQuiet, weather, now }:
             style={{ gridColumn: cell.column + 1, gridRow: `${cell.listRow + 2} / -1` }}
             aria-hidden="true"
           >
-            {visible.map((chip) => <Chip key={chip.id} chip={chip} work={model.work} model={model} />)}
+            {visible.map((chip) => <Chip key={chip.id} chip={chip} work={model.work} model={model} colors={colors} />)}
             {words ? <div className="wall-month-more">{words}</div> : null}
           </div>,
         ];
       })}
-      {week.bars.map((bar) => <Bar key={`${bar.id}-${bar.from}`} bar={bar} mark={mark} model={model} />)}
+      {week.bars.map((bar) => <Bar key={`${bar.id}-${bar.from}`} bar={bar} mark={mark} model={model} colors={colors} />)}
       {showQuiet && week.quiet ? <div className="wall-month-quiet">{model.quietWords}</div> : null}
     </div>
   );
 }
 
-export function WallMonth({ model, data, kept, failed, now, visible, weather }: {
+export function WallMonth({ model, data, kept, failed, now, visible, weather, onRefresh }: {
   model: MonthModel;
   /** The panel's weather, for each coming day's forecast (run ISA wall-kit ISC-31); absent, none is drawn. */
   weather?: MapWeather;
@@ -248,6 +268,8 @@ export function WallMonth({ model, data, kept, failed, now, visible, weather }: 
   now: number;
   /** False while the door shows its other page: a hidden grid has no size to measure. */
   visible: boolean;
+  /** Pull every connected calendar now, then refresh this month. */
+  onRefresh?: () => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -300,6 +322,21 @@ export function WallMonth({ model, data, kept, failed, now, visible, weather }: 
   const shown = (day: string): number => (measuring || !fit?.shown ? Infinity : fit.shown[day] ?? Infinity);
   const card = open ? dayCard(open, data, kept, now, failed) : null;
   const overlay = model.gone ?? model.blind;
+  const canRefresh = !!data && calendarCanRefresh(data.feeds) && !!onRefresh;
+  const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  async function refreshCalendar(): Promise<void> {
+    if (refreshing || !onRefresh) return;
+    setRefreshing(true);
+    setNotice(null);
+    try {
+      await onRefresh();
+    } catch {
+      setNotice('The calendars could not be refreshed just now.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   return (
     <div className="wall-month" ref={root} data-wall-month={model.key}>
@@ -310,7 +347,7 @@ export function WallMonth({ model, data, kept, failed, now, visible, weather }: 
       </div>
       <div className="wall-month-weeks" style={{ gridTemplateRows: model.weeks.map((week) => (week.goneBy ? 'minmax(0, .85fr)' : 'minmax(0, 1fr)')).join(' ') }}>
         {weeks.map((week) => (
-          <Week key={week.days[0]!.day} week={week} model={model} shown={shown} longName={longDay} onOpen={setOpen} showQuiet={!overlay} weather={weather} now={now} />
+          <Week key={week.days[0]!.day} week={week} model={model} shown={shown} longName={longDay} onOpen={setOpen} showQuiet={!overlay} weather={weather} now={now} colors={data?.panel_color_mode === 'calendar'} />
         ))}
         {overlay ? (
           <div className="wall-month-over" role="status">
@@ -323,14 +360,35 @@ export function WallMonth({ model, data, kept, failed, now, visible, weather }: 
         <span><i className="wall-month-key-family" aria-hidden="true" />Family</span>
         <span><i className="wall-month-key-work" aria-hidden="true" /><WorkCase />{workOwner(model.work) ? <>{model.work}&rsquo;s work</> : 'Work'}</span>
         <span><i className="wall-month-key-bar" aria-hidden="true" />All day, or several days</span>
-        <span className={`wall-month-sync${model.status.warn ? ' is-warn' : ''}`} role="status" data-month-status="">
-          <svg className="wall-month-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-            <path d={model.status.warn ? 'M24 8v20M24 37v2' : 'M10 25l9 9 19-20'} />
-          </svg>
-          {model.status.text}
-        </span>
+        {canRefresh ? (
+          <button
+            className={`wall-month-sync${model.status.warn ? ' is-warn' : ''}`}
+            type="button"
+            onClick={refreshCalendar}
+            disabled={refreshing}
+            aria-busy={refreshing ? 'true' : 'false'}
+            aria-label={refreshing ? 'Refreshing calendars' : 'Refresh calendars now'}
+            title={refreshing ? 'Refreshing calendars…' : 'Refresh calendars now'}
+            data-cal-refresh="true"
+            data-month-status=""
+          >
+            <svg className="wall-month-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+              <path d={model.status.warn ? 'M24 8v20M24 37v2' : 'M10 25l9 9 19-20'} />
+            </svg>
+            <span>{model.status.text}</span>
+            <Icon name="refresh" className="wall-month-refresh" />
+          </button>
+        ) : (
+          <span className={`wall-month-sync${model.status.warn ? ' is-warn' : ''}`} role="status" data-month-status="">
+            <svg className="wall-month-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+              <path d={model.status.warn ? 'M24 8v20M24 37v2' : 'M10 25l9 9 19-20'} />
+            </svg>
+            {model.status.text}
+          </span>
+        )}
+        {notice ? <span className="wall-month-refresh-notice" role="status">{notice}</span> : null}
       </footer>
-      {card ? <div ref={layer} data-month-layer=""><WallDaySheet key={card.day} card={card} mark={workMark(model.work)} extra={<DayForecast weather={weather} day={card.day} now={new Date(now)} on="card" size="line" />} onClose={() => setOpen(null)} /></div> : null}
+      {card ? <div ref={layer} data-month-layer=""><WallDaySheet key={card.day} card={card} mark={workMark(model.work)} extra={<DayForecast weather={weather} day={card.day} now={new Date(now)} on="card" size="line" />} onClose={() => setOpen(null)} colors={data?.panel_color_mode === 'calendar'} /></div> : null}
     </div>
   );
 }
@@ -407,7 +465,7 @@ function rowLead(row: DayRow): string | null {
   return [row.next ? 'Next up' : row.nth, row.span].filter(Boolean).join(' · ') || null;
 }
 
-export function WallDaySheet({ card, mark, onClose, start = SHEET_START, extra = null }: {
+export function WallDaySheet({ card, mark, onClose, start = SHEET_START, extra = null, colors = false }: {
   card: DayCard;
   mark: string;
   onClose: () => void;
@@ -415,6 +473,8 @@ export function WallDaySheet({ card, mark, onClose, start = SHEET_START, extra =
   start?: SheetLayout;
   /** A line under the card's words, such as the day's forecast (run ISA wall-kit ISC-31). */
   extra?: ReactNode;
+  /** The Keeper's choice: paint the row stripe only in the calendar theme. */
+  colors?: boolean;
 }) {
   // Each row wears its event's faces once a parent has chosen someone's face (ISC-12; facesChosen, as Today's rows).
   const faces = facesChosen(useWallPeople());
@@ -466,10 +526,9 @@ export function WallDaySheet({ card, mark, onClose, start = SHEET_START, extra =
           {card.rows.length === 0 ? <p className="wall-month-none">{card.none}</p> : drawn.map((row) => (
             <div
               key={row.id}
-              className={`wall-month-row${row.work ? ' is-work' : ''}${row.done ? ' is-done' : ''}${row.next ? ' is-next' : ''}${faces ? ' has-faces' : ''}`}
+              className={`wall-month-row${row.work ? ' is-work' : ''}${row.done ? ' is-done' : ''}${row.next ? ' is-next' : ''}${colors && row.color ? ' is-calendar-color' : ''}${faces ? ' has-faces' : ''}`}
               data-month-row=""
-              // A window into a row no page holds whole: moved up to this window's start; the box clips (no scroll).
-              style={shown.shift > 0 ? { translate: `0px ${-shown.shift}px` } : undefined}
+              style={{ ...colorStyle(row.color), ...(shown.shift > 0 ? { translate: `0px ${-shown.shift}px` } : undefined) }}
             >
               <time>{row.time}</time>
               <b>
@@ -477,7 +536,7 @@ export function WallDaySheet({ card, mark, onClose, start = SHEET_START, extra =
                 {row.work ? <span className="wall-month-tag">{mark}</span> : null}
                 {row.title}
               </b>
-              {faces ? <span className="wall-month-row-faces"><EventPeople title={row.title} past={row.done} work={row.work ? card.workPerson ?? null : null} /></span> : null}
+              {faces ? <span className="wall-month-row-faces"><EventPeople title={row.title} past={row.done} work={row.work ? card.workPerson ?? null : null} boundPeople={row.bound_people} /></span> : null}
             </div>
           ))}
         </div>

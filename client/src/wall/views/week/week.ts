@@ -18,7 +18,7 @@
  */
 import { call, type CalendarEvent, type CalendarFeed } from '../../../api.ts';
 import type { WallPerson } from '../../../api.ts';
-import { eventFaces, workOf, type EventFaces } from '../../people/match.ts';
+import { eventFaces, resolvePersonIds, workOf, type EventFaces } from '../../people/match.ts';
 import { PANEL_POLL_MS, PANEL_READ_TIMEOUT_MS } from '../../home/reader.ts';
 import { showsFor } from '../../people/filter.ts';
 import {
@@ -52,6 +52,10 @@ export type WallCalendarWeek = {
   synced_at: string | null;
   stale: boolean;
   feeds: CalendarFeed[];
+  /** The Keeper's choice: the panel's own feed colors, or the calendar's event colors. */
+  panel_color_mode: 'default' | 'calendar';
+  /** Names of every person each feed is bound to, for the wall's WHO. */
+  calendar_people?: Record<string, string[]>;
 };
 
 export const WALL_WEEK_PATH = '/api/panel/m/calendar/week';
@@ -295,6 +299,26 @@ export function splitWeek(events: readonly CalendarEvent[], from: string, zone: 
   return { band, parts };
 }
 
+/**
+ * An event's WHO: the people its feed is bound to first, then the people its
+ * title names. The wall's public feeds carry names only, so resolve them here.
+ */
+export function eventFacesFor(
+  event: CalendarEvent,
+  data: WallCalendarWeek | null,
+  people: readonly WallPerson[],
+): EventFaces {
+  const names = data?.calendar_people?.[event.feed];
+  const bound = names
+    ? resolvePersonIds(names, people)
+    : (() => {
+        const feed = data?.feeds.find((row) => row.id === event.feed);
+        if (feed?.person?.id) return [feed.person.id];
+        return feed?.person?.name ? resolvePersonIds([feed.person.name], people) : [];
+      })();
+  return eventFaces(event.title, people, event.feed === 'work' ? workOf(data, 'work:') : null, bound);
+}
+
 export function buildWeek({ from, data, now, failed, person, people }: WeekInput): WeekModel {
   const today = wallToday(now);
   const days = weekDays(from);
@@ -302,7 +326,7 @@ export function buildWeek({ from, data, now, failed, person, people }: WeekInput
   const held = data && data.from === from ? data : null;
   const zone = held?.tz ?? 'America/Chicago';
   const workPerson = held ? workOf(held, 'work:') : null;
-  const facesOf = (event: CalendarEvent) => eventFaces(event.title, people, event.feed === 'work' ? workPerson : null);
+  const facesOf = (event: CalendarEvent) => eventFacesFor(event, held, people);
   const shows = (faces: EventFaces) => showsFor(person, faces);
   const keptOf = (day: string): WeekDayHead['kept'] => (!held ? 'kept' : day < held.kept.from ? 'before' : day > held.kept.to ? 'after' : 'kept');
 
@@ -559,9 +583,17 @@ function dayWord(day: string, today: string): string {
   return WEEKDAYS[noonUtc(day).getUTCDay()]!;
 }
 
-export function eventFacts(event: CalendarEvent, day: string, today: string, zone: string, workLabel: string): EventFacts {
+export function eventFacts(
+  event: CalendarEvent,
+  day: string,
+  today: string,
+  zone: string,
+  workLabel: string,
+  feeds?: readonly CalendarFeed[],
+): EventFacts {
   const owner = workOwner(workLabel);
-  const calendar = event.feed === 'work' ? (owner ? `${owner}'s work` : 'Work calendar') : 'Family calendar';
+  const labeled = feeds?.find((feed) => feed.id === event.feed);
+  const calendar = labeled?.label ?? (event.feed === 'work' ? (owner ? `${owner}'s work` : 'Work calendar') : 'Family calendar');
   const base = { day: longDay(day), calendar, title: event.title, where: event.location?.trim() || null };
   if (event.all_day || !event.start) {
     const many = event.days.length;

@@ -75,7 +75,7 @@ export const DOG_SENSOR_ROOMS = {
   dining2: 'dining',
   front_door: 'entry',
   backyard: null,
-  stairs: 'stairs1',
+  stairs: 'entry',
   hallway_1: 'hallway',
   hallway_2: 'hallway',
   littles_room: 'kids-1',
@@ -83,7 +83,7 @@ export const DOG_SENSOR_ROOMS = {
   kids_room_2: 'kids-2',
   kitchen: 'kitchen',
   playroom: 'playroom',
-  study: 'study',
+  study: 'family',
 } as const satisfies Record<string, string | null>;
 const PANEL_ACTOR = {
   kind: 'agent',

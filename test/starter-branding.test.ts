@@ -20,53 +20,89 @@ function walkFiles(dir: string): string[] {
 }
 
 describe('ISC-13 configurable house branding and zero hardcoded legacy branding', () => {
-  test('readBranding returns defaults from data/family.json and supports custom overrides', async () => {
-    expect(readBranding()).toEqual({
-      houseName: 'The Burrow',
-      dailyTitle: 'The Daily Burrow',
-      coinName: 'Burrow Koin',
-    });
-
+  test('readBranding uses config defaults, custom config, and live env overrides', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'burrow-branding-test-'));
-    const customConfig = join(tmp, 'family.json');
-    writeFileSync(
-      customConfig,
-      JSON.stringify({
-        houseName: 'The Oak House',
-        dailyTitle: 'The Daily Oak',
-        coinName: 'Oak Koin',
-        members: [
-          { name: 'Alex', username: 'alex', role: 'admin', glyph: '🧭', sort: 10 },
-          { name: 'Maya', username: 'maya', role: 'member', glyph: '🦊', sort: 20 },
-        ],
-      }),
-    );
-
-    const prev = process.env.BURROW_FAMILY_CONFIG;
-    process.env.BURROW_FAMILY_CONFIG = customConfig;
+    const prev = {
+      config: process.env.BURROW_FAMILY_CONFIG,
+      house: process.env.BURROW_HOUSE_NAME,
+      daily: process.env.BURROW_DAILY_TITLE,
+      coin: process.env.BURROW_COIN_NAME,
+    };
+    const set = (key: string, value: string | undefined) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    };
     try {
+      const defaultConfig = join(tmp, 'default.json');
+      writeFileSync(
+        defaultConfig,
+        JSON.stringify({
+          houseName: 'The Burrow',
+          dailyTitle: 'The Daily Burrow',
+          coinName: 'Burrow Koin',
+          members: [],
+        }),
+      );
+      set('BURROW_FAMILY_CONFIG', defaultConfig);
+      set('BURROW_HOUSE_NAME', undefined);
+      set('BURROW_DAILY_TITLE', undefined);
+      set('BURROW_COIN_NAME', undefined);
+      expect(readBranding()).toEqual({
+        houseName: 'The Burrow',
+        dailyTitle: 'The Daily Burrow',
+        coinName: 'Burrow Koin',
+      });
+
+      const customConfig = join(tmp, 'custom.json');
+      writeFileSync(
+        customConfig,
+        JSON.stringify({
+          houseName: 'The Oak House',
+          dailyTitle: 'The Daily Oak',
+          coinName: 'Oak Koin',
+          members: [
+            { name: 'Alex', username: 'alex', role: 'admin', glyph: '🧭', sort: 10 },
+            { name: 'Maya', username: 'maya', role: 'member', glyph: '🦊', sort: 20 },
+          ],
+        }),
+      );
+      set('BURROW_FAMILY_CONFIG', customConfig);
       expect(readBranding()).toEqual({
         houseName: 'The Oak House',
         dailyTitle: 'The Daily Oak',
         coinName: 'Oak Koin',
       });
 
+      set('BURROW_HOUSE_NAME', 'The Env House');
+      set('BURROW_DAILY_TITLE', 'The Env Daily');
+      set('BURROW_COIN_NAME', 'Env Koin');
+      expect(readBranding()).toEqual({
+        houseName: 'The Env House',
+        dailyTitle: 'The Env Daily',
+        coinName: 'Env Koin',
+      });
+
       const app = createApp(join(tmp, 'test.sqlite'));
       seedUsers(app.db);
-      const res = await app.fetch(
-        new Request('http://burrow.local/api/panel', { headers: { host: 'burrow.local' } }),
-      );
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { branding: unknown };
-      expect(body.branding).toEqual({
-        houseName: 'The Oak House',
-        dailyTitle: 'The Daily Oak',
-        coinName: 'Oak Koin',
-      });
-      app.db.close();
+      try {
+        const res = await app.fetch(
+          new Request('http://burrow.local/api/panel', { headers: { host: 'burrow.local' } }),
+        );
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { branding: unknown };
+        expect(body.branding).toEqual({
+          houseName: 'The Env House',
+          dailyTitle: 'The Env Daily',
+          coinName: 'Env Koin',
+        });
+      } finally {
+        app.db.close();
+      }
     } finally {
-      if (prev === undefined) delete process.env.BURROW_FAMILY_CONFIG;
-      else process.env.BURROW_FAMILY_CONFIG = prev;
+      set('BURROW_FAMILY_CONFIG', prev.config);
+      set('BURROW_HOUSE_NAME', prev.house);
+      set('BURROW_DAILY_TITLE', prev.daily);
+      set('BURROW_COIN_NAME', prev.coin);
       rmSync(tmp, { recursive: true, force: true });
     }
   });

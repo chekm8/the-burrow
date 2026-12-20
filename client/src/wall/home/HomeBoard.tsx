@@ -41,6 +41,7 @@ export function HomeBoard({
   under = false,
   pat,
   places = wallPlacesOn(),
+  houseName,
 }: {
   panel: WallPanel | null;
   now: Date;
@@ -57,6 +58,8 @@ export function HomeBoard({
   pat: ReactNode;
   /** The places that are on: every lane's switch, unless a test names them. */
   places?: readonly WallPlaceId[];
+  /** The house's configured name; falls back to THE BURROW. */
+  houseName?: string;
 }) {
   const blocks = panel?.blocks;
   const turn = usePensieveTurn(wallSlides(blocks?.pensieve).length);
@@ -65,7 +68,7 @@ export function HomeBoard({
   return (
     <WallPlacesShown.Provider value={shown}>
     <div className="wall-home" inert={under}>
-      <WallHeader now={now} lost={lost} weather={blocks?.map?.weather} places={shown} />
+      <WallHeader now={now} lost={lost} weather={blocks?.map?.weather} places={shown} houseName={houseName} />
       <TodayCard calendar={blocks?.calendar} now={now} />
       {shown.includes('dinner') ? <div className="wall-place" data-place="dinner"><DinnerLine dinner={blocks?.grocery?.dinner} day={day} /></div> : null}
       <MusicCard map={blocks?.map} busy={music.busy} problem={music.problem} onMedia={music.onMedia} />
@@ -74,6 +77,7 @@ export function HomeBoard({
       <PhotoCard block={blocks?.pensieve} index={turn} onOpen={onMemories} />
       <VerseCard verse={blocks?.scriptorium?.verse} bread={blocks?.devotions} />
       <Dock onDoor={onDoor} pat={pat} />
+      <a className="wall-admin-link" href="/admin" aria-label="Admin" title="Admin">π</a>
     </div>
     </WallPlacesShown.Provider>
   );

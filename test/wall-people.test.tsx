@@ -41,7 +41,7 @@ const FEEDS: CalendarFeed[] = [
 ];
 const week = (events: CalendarEvent[]): WallCalendarWeek => ({
   from: '2026-11-22', to: '2026-11-28', today: '2026-11-24', now: new Date(NOW).toISOString(), tz: 'America/Chicago',
-  kept: { from: '2026-10-25', to: '2027-01-23' }, events, work_label: 'Papa', synced_at: new Date(NOW - 60_000).toISOString(), stale: false, feeds: FEEDS,
+  kept: { from: '2026-10-25', to: '2027-01-23' }, events, work_label: 'Papa', synced_at: new Date(NOW - 60_000).toISOString(), stale: false, panel_color_mode: 'default', feeds: FEEDS,
 });
 
 describe('filter: one person\'s week plus the whole family\'s, said in words (ISC-17)', () => {

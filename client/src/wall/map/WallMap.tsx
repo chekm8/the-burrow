@@ -11,9 +11,10 @@
  *
  * Layout (run ISA ISC-18, Alex 2026-11-23: "I want the map bigger and the side
  * panel needs to be collabsable"): THE HOUSE's bar is one slim row, so the sheet
- * is 1888x998, panels 560 | 664 | 664, each floor drawn in a box of the house's
- * own aspect (MAP_HOUSE_BOX), 922 px tall (820 before), 70 px under the panel's
- * top where the floor's heading sits. The side panel folds away to a 72 px strip
+ * is 1888x998, panels 380 | 754 | 754, each floor drawn in a box of the house's
+ * own aspect (MAP_HOUSE_BOX), 627 px tall (820 before), 70 px under the panel's
+ * top where the floor's heading sits. The side panel is narrower so the maps get
+ * the width, and each box is width-limited so the plan fits its panel. The side panel folds away to a 72 px strip
  * at the sheet's left edge, and then one floor at a time fills the rest, turned
  * sideways, with a Ground Floor / Upstairs switch (ISC-19, WALL_MAP_SIDE_BOX);
  * unfolded, both floors are back upright exactly as before.
@@ -33,17 +34,15 @@ import './wall-map.css';
  * 6 px above, 16 a side and 6 below), so 1080 - 70 - 12 tall and 1920 - 32 wide.
  */
 export const WALL_MAP_SHEET = { width: 1888, height: 998 } as const;
-const LEFT_W = 560;
+const LEFT_W = 380;
 const FLOOR_W = (WALL_MAP_SHEET.width - LEFT_W) / 2;
 const FLOOR_TOP = 70;
-/** The paper kept under each floor's box. */
-const FLOOR_FOOT = 6;
-const FLOOR_H = WALL_MAP_SHEET.height - FLOOR_TOP - FLOOR_FOOT;
-/** Each floor's box: the house's own aspect at the height the sheet leaves (S = height / MAP_HOUSE_BOX.h). */
-export const WALL_MAP_FLOOR_BOX = {
-  width: Math.round(MAP_HOUSE_BOX.w * (FLOOR_H / MAP_HOUSE_BOX.h)),
-  height: FLOOR_H,
-} as const;
+/** Each floor's box: width-limited so the plan fits its panel; the height follows the plan's own aspect. */
+export const WALL_MAP_FLOOR_BOX = (() => {
+  const width = FLOOR_W;
+  const height = Math.round(width * MAP_HOUSE_BOX.h / MAP_HOUSE_BOX.w);
+  return { width, height };
+})();
 const FLOOR_LEFT = Math.round((FLOOR_W - WALL_MAP_FLOOR_BOX.width) / 2);
 
 /** The folded side panel's strip at the sheet's left edge: a finger's width and some (wall-map.css .wall-map-tab). */
@@ -57,16 +56,17 @@ export const WALL_MAP_FOLD_MS = 240;
  * frame"). Right of the strip the sheet holds a column (the floor's name and candles, the Ground Floor /
  * Upstairs switch, Draw it again, the house's problem lines) and then the one floor, its plan turned a
  * quarter turn so the house's long side runs across. The floor takes all the sheet's height but its margins
- * and as much width as that height gives; when that would squeeze the column under WALL_MAP_SIDE_COLUMN_MIN,
- * the width binds instead.
+ * and as much width as that height gives; the column is capped at a quarter of the sheet, and the floor is
+ * centered in the width that remains.
  */
 const SIDE_MARGIN = 8;
 /** The gap between the strip, the column and the floor. */
 const SIDE_GUTTER = 12;
-export const WALL_MAP_SIDE_COLUMN_MIN = 380;
+/** The folded column may never be more than a quarter of the sheet; the map gets the rest. */
+export const WALL_MAP_SIDE_COLUMN_MAX = Math.round(WALL_MAP_SHEET.width * 0.25);
 const SIDE_ROOM = {
-  left: WALL_MAP_FOLD_STRIP + SIDE_GUTTER + WALL_MAP_SIDE_COLUMN_MIN + SIDE_GUTTER,
-  width: WALL_MAP_SHEET.width - SIDE_MARGIN - (WALL_MAP_FOLD_STRIP + SIDE_GUTTER + WALL_MAP_SIDE_COLUMN_MIN + SIDE_GUTTER),
+  left: WALL_MAP_FOLD_STRIP + SIDE_GUTTER,
+  width: WALL_MAP_SHEET.width - SIDE_MARGIN - (WALL_MAP_FOLD_STRIP + SIDE_GUTTER + WALL_MAP_SIDE_COLUMN_MAX + SIDE_GUTTER),
   height: WALL_MAP_SHEET.height - 2 * SIDE_MARGIN,
 };
 /** The turned house is MAP_HOUSE_BOX.h wide and MAP_HOUSE_BOX.w tall. */
@@ -75,18 +75,19 @@ const SIDE_S = Math.min(SIDE_ROOM.width / MAP_HOUSE_BOX.h, SIDE_ROOM.height / MA
 export const WALL_MAP_SIDE_BOX = (() => {
   const width = Math.floor(MAP_HOUSE_BOX.h * SIDE_S);
   const height = Math.floor(MAP_HOUSE_BOX.w * SIDE_S);
+  const roomLeft = WALL_MAP_FOLD_STRIP + SIDE_GUTTER + WALL_MAP_SIDE_COLUMN_MAX + SIDE_GUTTER;
   return {
-    left: WALL_MAP_SHEET.width - SIDE_MARGIN - width,
+    left: roomLeft + Math.max(0, Math.round((SIDE_ROOM.width - width) / 2)),
     top: SIDE_MARGIN + Math.floor((SIDE_ROOM.height - height) / 2),
     width,
     height,
     bound: (SIDE_ROOM.height / MAP_HOUSE_BOX.w <= SIDE_ROOM.width / MAP_HOUSE_BOX.h ? 'height' : 'width') as 'height' | 'width',
   };
 })();
-/** The column beside it, from the strip's gutter to the floor's. */
+/** The column beside it, capped at a quarter of the sheet. */
 export const WALL_MAP_SIDE_COLUMN = {
   left: WALL_MAP_FOLD_STRIP + SIDE_GUTTER,
-  width: WALL_MAP_SIDE_BOX.left - SIDE_GUTTER - (WALL_MAP_FOLD_STRIP + SIDE_GUTTER),
+  width: WALL_MAP_SIDE_COLUMN_MAX,
 } as const;
 
 /** How long the house's reason for a refusal stays on the wall (ISC-10). */
@@ -439,10 +440,35 @@ function Chevron({ to }: { to: 'left' | 'right' }) {
   );
 }
 
+function MapZoom({ zoom, onZoom, label, className = '' }: {
+  zoom: number;
+  onZoom: (factor: number) => void;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <div className={`wall-map-zoom ${className}`.trim()} role="group" aria-label={`${label} zoom`}>
+      <button type="button" aria-label={`${label} zoom out`} onClick={() => onZoom(1 / 1.25)}>−</button>
+      <span>{Math.round(zoom * 100)}%</span>
+      <button type="button" aria-label={`${label} zoom in`} onClick={() => onZoom(1.25)}>+</button>
+      <button type="button" onClick={() => onZoom(1)}>Fit</button>
+    </div>
+  );
+}
+
 export function WallMap(props: WallMapProps) {
   const { state, busy, ink, round, onReplay, spellBusy, onCast, card, cardPlace, lostLine, refusalLine } = props;
   const fit = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
+  // Map zoom is per floor: 1 is the fitted size, 2 is twice. The floor box scrolls when zoomed.
+  const [zoom1, setZoom1] = useState(1);
+  const [zoom2, setZoom2] = useState(1);
+  const zoomFor = (floor: 1 | 2) => (floor === 1 ? zoom1 : zoom2);
+  const setFloorZoom = (floor: 1 | 2, factor: number) => {
+    const update = (z: number) => Math.min(2, Math.max(1, Math.round((z * factor) * 100) / 100));
+    if (floor === 1) setZoom1(update);
+    else setZoom2(update);
+  };
   const fold = useWallMapFold();
   // Which floor the folded Map shows (ISC-19): per visit, never stored, kept through Draw it again and an unfold.
   const [shownFloor, setShownFloor] = useState<1 | 2>(1);
@@ -579,6 +605,8 @@ export function WallMap(props: WallMapProps) {
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" /></svg>
                   Draw it again
                 </button>
+                <MapZoom zoom={zoomFor(shownFloor)} onZoom={(factor) => setFloorZoom(shownFloor, factor)}
+                  label={floorName(shownFloor)} className="wall-map-zoom-side" />
               </div>
               <div key={shownFloor} className="wall-map-floor-box wall-map-side-floor"
                 style={{ left: WALL_MAP_SIDE_BOX.left - sideLeft, top: WALL_MAP_SIDE_BOX.top, width: WALL_MAP_SIDE_BOX.width, height: WALL_MAP_SIDE_BOX.height }}>
@@ -607,20 +635,26 @@ export function WallMap(props: WallMapProps) {
                 <span><Written text={floor === 1 ? WALL_MAP_WORDS.floor1 : WALL_MAP_WORDS.floor2} start={.9} step={.03} /></span>
                 <em className="wall-map-late" style={at(1.75)}> · {lit} {lit === 1 ? 'candle' : 'candles'} lit</em>
               </h3>
-              <div className="wall-map-floor-box" style={{ left: FLOOR_LEFT, top: FLOOR_TOP, width: WALL_MAP_FLOOR_BOX.width, height: WALL_MAP_FLOOR_BOX.height }}>
-                <WallMapFloor
-                  floor={floor}
-                  state={state}
-                  busy={busy}
-                  ink={ink}
-                  width={WALL_MAP_FLOOR_BOX.width}
-                  height={WALL_MAP_FLOOR_BOX.height}
-                  onLamp={props.onLamp}
-                  onSwitch={props.onSwitch}
-                  onCamera={props.onCamera}
-                  onMedia={props.onMedia}
-                />
+              <div className="wall-map-floor-box wall-map-floor-viewport" style={{ left: FLOOR_LEFT, top: FLOOR_TOP, width: WALL_MAP_FLOOR_BOX.width, height: WALL_MAP_FLOOR_BOX.height }}>
+                <div className="wall-map-floor-scale" style={{ width: WALL_MAP_FLOOR_BOX.width * zoomFor(floor), height: WALL_MAP_FLOOR_BOX.height * zoomFor(floor) }}>
+                  <div className="wall-map-floor-content" style={{ width: WALL_MAP_FLOOR_BOX.width, height: WALL_MAP_FLOOR_BOX.height, transform: `scale(${zoomFor(floor)})`, transformOrigin: '0 0' }}>
+                    <WallMapFloor
+                      floor={floor}
+                      state={state}
+                      busy={busy}
+                      ink={ink}
+                      width={WALL_MAP_FLOOR_BOX.width}
+                      height={WALL_MAP_FLOOR_BOX.height}
+                      onLamp={props.onLamp}
+                      onSwitch={props.onSwitch}
+                      onCamera={props.onCamera}
+                      onMedia={props.onMedia}
+                    />
+                  </div>
+                </div>
               </div>
+              <MapZoom zoom={zoomFor(floor)} onZoom={(factor) => setFloorZoom(floor, factor)}
+                label={floor === 1 ? 'Ground floor' : 'Upstairs'} className="wall-map-zoom-floor" />
             </section>
           );
         })}

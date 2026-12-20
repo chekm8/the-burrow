@@ -32,7 +32,8 @@ import { seedUsers, userId } from '../server/seed.ts';
 // The mirror's two, since Phase 56 lane D4 the countdowns a parent or Pat added and the hides of those that come by themselves,
 // and since lane H (calendar H1) the wall's own events by id, the adding switch and the write rows.
 const EXPECTED_TABLES = [
-  'calendar_countdown_hidden', 'calendar_countdowns', 'calendar_events', 'calendar_feeds',
+  'calendar_calendar_people', 'calendar_calendars', 'calendar_countdown_hidden', 'calendar_countdowns',
+  'calendar_event_colors', 'calendar_events', 'calendar_feed_people', 'calendar_feeds',
   'calendar_wall_events', 'calendar_wall_setting', 'calendar_wall_writes',
 ];
 
@@ -103,7 +104,7 @@ function actor(scopes: string[]): Actor {
 }
 
 describe('The Calendar registers, and unregisters, cleanly', () => {
-  test('brings exactly its seven tables, three migrations (the wall events\' and the countdowns lane\'s among them), and its whole surface', () => {
+  test('brings exactly its eleven tables, six migrations (the wall events\', countdowns, selection and generic-feed lanes among them), and its whole surface', () => {
     const db = openDb(':memory:', allMigrations());
     const tables = db
       .query<{ name: string }, []>(
@@ -124,7 +125,15 @@ describe('The Calendar registers, and unregisters, cleanly', () => {
       order: 18,
     });
     expect(navigation().find(({ href }) => href === '/calendar')).toEqual(calendar.nav);
-    expect(calendar.migrations.map(({ name }) => name)).toEqual(['calendar/001_schema.sql', 'calendar/002_wall_events.sql', 'calendar/003_countdowns.sql']);
+    expect(calendar.migrations.map(({ name }) => name)).toEqual([
+      'calendar/001_schema.sql',
+      'calendar/002_wall_events.sql',
+      'calendar/003_countdowns.sql',
+      'calendar/004_calendar_selections.sql',
+      'calendar/005_generic_feeds.sql',
+      'calendar/006_calendar_colors.sql',
+      'calendar/007_calendar_panel_colors.sql',
+    ]);
     expect(
       calendar.routes.map(({ method, path, scope, admin }) => ({ method, path, scope, admin })),
     ).toEqual([
@@ -132,9 +141,16 @@ describe('The Calendar registers, and unregisters, cleanly', () => {
       { method: 'GET', path: '/events', scope: 'calendar:read', admin: undefined },
       { method: 'GET', path: '/today', scope: 'calendar:read', admin: undefined },
       { method: 'GET', path: '/keeper', scope: 'calendar:read', admin: true },
+      { method: 'POST', path: '/refresh', scope: 'calendar:read', admin: undefined },
       { method: 'POST', path: '/feeds/:id/pause', scope: 'calendar:write', admin: true },
       { method: 'POST', path: '/feeds/:id/resume', scope: 'calendar:write', admin: true },
       { method: 'POST', path: '/feeds/:id/sync', scope: 'calendar:write', admin: true },
+      { method: 'GET', path: '/admin/calendars', scope: 'calendar:read', admin: true },
+      { method: 'POST', path: '/admin/calendars', scope: 'calendar:write', admin: true },
+      { method: 'PATCH', path: '/admin/calendar-events/:id/color', scope: 'calendar:write', admin: true },
+      { method: 'DELETE', path: '/admin/calendar-events/:id/color', scope: 'calendar:write', admin: true },
+      { method: 'GET', path: '/panel-colors', scope: 'calendar:read', admin: true },
+      { method: 'POST', path: '/panel-colors', scope: 'calendar:write', admin: true },
       // Lane D4 (Phase 56): a parent's countdowns on a phone, and Pat's one voice door.
       { method: 'GET', path: '/countdowns', scope: 'calendar:read', admin: true },
       { method: 'POST', path: '/countdowns', scope: 'calendar:write', admin: true },

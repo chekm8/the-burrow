@@ -7,6 +7,7 @@ import { collectExport, writeExport } from '../server/export.ts';
 import { rid } from '../server/lib/ids.ts';
 import { allMigrations } from '../server/modules/index.ts';
 import { calendar } from '../server/modules/calendar/index.ts';
+import { setPanelColorMode } from '../server/modules/calendar/write/store.ts';
 import { seedFeeds } from '../server/modules/calendar/feeds.ts';
 import { NOT_IN_THE_EXPORT, contentDifferences, countOf, restore } from '../server/restore-drill.ts';
 import { seedContent, seedUsers } from '../server/seed.ts';
@@ -156,6 +157,32 @@ describe('the mirror is transient, and stays out of the export', () => {
       )
       .get()!.sql;
     expect(schema).not.toMatch(/refresh|token|secret/i);
+    db.close();
+  });
+});
+
+describe('the panel paint choice', () => {
+  test('exports and restores only when the wall is not on its default theme', () => {
+    const db = freshDb('panel-colors-export');
+    populate(db);
+    setPanelColorMode(db, 'default');
+    expect(calendar.exportContent(db).map(({ path }) => path)).not.toContain('calendar/panel-colors.json');
+
+    setPanelColorMode(db, 'calendar');
+    const files = calendar.exportContent(db);
+    expect(files.map(({ path }) => path)).toContain('calendar/panel-colors.json');
+    const colors = files.find((file) => file.path === 'calendar/panel-colors.json');
+    expect(colors?.content).toContain('"mode": "calendar"');
+
+    const exportDir = join(tmp, rid('panel-colors-dir'));
+    const target = join(tmp, `${rid('panel-colors-restored')}.sqlite`);
+    writeExport(db, exportDir);
+    restore(exportDir, target);
+    const restored = openDb(target, allMigrations());
+    expect(restored.query<{ panel_color_mode: string }, []>('SELECT panel_color_mode FROM calendar_wall_setting WHERE id = 1').get()).toEqual({ panel_color_mode: 'calendar' });
+    // The mirror is transient; the wall rows and the choice are what the restore must carry.
+    expect(restored.query('SELECT COUNT(*) AS n FROM calendar_wall_events').get()).toEqual({ n: 0 });
+    restored.close();
     db.close();
   });
 });

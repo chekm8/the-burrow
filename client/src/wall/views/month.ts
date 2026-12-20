@@ -74,6 +74,10 @@ export type WallCalendarMonth = {
   synced_at: string | null;
   stale: boolean;
   feeds: CalendarFeed[];
+  /** The Keeper's choice: the panel's own feed colors, or the calendar's event colors. */
+  panel_color_mode: 'default' | 'calendar';
+  /** Names of every person each feed is bound to, for the wall's WHO. */
+  calendar_people?: Record<string, string[]>;
 };
 
 export const WALL_MONTH_PATH = '/api/panel/m/calendar/month';
@@ -252,6 +256,8 @@ export type KeptState = 'kept' | 'before' | 'after' | 'unread' | 'unknown';
 
 export type MonthChip = {
   id: string;
+  /** Effective calendar color, when the wall is set to inherit it. */
+  color?: string | null;
   title: string;
   /**
    * '9 AM', 'till 2 AM' on an event's last day, 'All day' on the days between or for an all-day event that
@@ -263,10 +269,14 @@ export type MonthChip = {
   work: boolean;
   /** Today, and already over: struck, listed last, folded first. */
   done: boolean;
+  /** The people the event's feed is bound to, for its WHO (names, resolved by the renderer). */
+  bound_people?: string[];
 };
 
 export type MonthBar = {
   id: string;
+  /** Effective calendar color, when the wall is set to inherit it. */
+  color?: string | null;
   title: string;
   work: boolean;
   /** 0 to 6: the columns this week the bar lies across. */
@@ -281,6 +291,8 @@ export type MonthBar = {
   /** Dates ('2–11 Nov') when the event lasts at least LONG_EVENT_DAYS, else null. */
   dates?: string | null;
   past: boolean;
+  /** The people the event's feed is bound to, for its WHO (names, resolved by the renderer). */
+  bound_people?: string[];
 };
 
 export type MonthCell = {
@@ -386,6 +398,10 @@ export function buildMonth({ cursor, data, kept, now, failed }: MonthInput): Mon
   const grid = monthWeeks(cursor);
   const inMonth = (day: string) => day.slice(0, 7) === key;
   const events = data && data.month === key ? [...data.events].sort(byStart) : [];
+  const withBound = <T extends { id: string }>(base: T, event: WallMonthEvent): T & { color?: string | null; bound_people?: string[] } => {
+    if (!data?.calendar_people) return { ...base, color: event.color ?? null };
+    return { ...base, color: event.color ?? null, bound_people: data.calendar_people[event.feed] ?? [] };
+  };
   const health = data ? calendarHealth(data.feeds, data.tz) : null;
   const thisSunday = addDays(today, -noonUtc(today).getUTCDay());
   const anyAhead = grid.some((week) => week[0]! >= thisSunday);
@@ -412,7 +428,7 @@ export function buildMonth({ cursor, data, kept, now, failed }: MonthInput): Mon
       const multi = event.days.length > 1;
       const startsHere = event.days[0] === days[from];
       const dates = longDates(event);
-      bars.push({
+      bars.push(withBound({
         id: event.id,
         title: event.title,
         work: event.feed === 'work',
@@ -424,7 +440,7 @@ export function buildMonth({ cursor, data, kept, now, failed }: MonthInput): Mon
         range: multi && (startsHere || dates !== null) ? rangeWords(event) : null,
         dates,
         past: days[to]! < today,
-      });
+      }, event));
     }
 
     const cells: MonthCell[] = days.map((day, column) => {
@@ -435,18 +451,18 @@ export function buildMonth({ cursor, data, kept, now, failed }: MonthInput): Mon
       // A timed event a week or longer comes after the day's own: its dates make its line wider than 'All day'
       // (measured: no date wording fits inside it), so listed last it folds first and never pushes another out.
       const ownTimed = onDay.filter((event) => !event.all_day);
-      const timed = [...ownTimed.filter((event) => !longDates(event)), ...ownTimed.filter((event) => longDates(event))].map((event): MonthChip => ({
+      const timed = [...ownTimed.filter((event) => !longDates(event)), ...ownTimed.filter((event) => longDates(event))].map((event): MonthChip => withBound({
         id: event.id,
         title: event.title,
         ...chipTime(event, day),
         work: event.feed === 'work',
         done: isToday && eventDone(event, now),
-      }));
+      }, event));
       // Today lists what is still to come first; what is over goes last, struck, and folds first.
       if (isToday) timed.sort((a, b) => Number(a.done) - Number(b.done));
-      const spilled = (overflow.get(day) ?? []).map((event): MonthChip => ({
+      const spilled = (overflow.get(day) ?? []).map((event): MonthChip => withBound({
         id: event.id, title: event.title, time: 'All day', dates: longDates(event), work: event.feed === 'work', done: false,
-      }));
+      }, event));
       const top = bars.reduce((lane, bar) => (bar.from <= column && bar.to >= column ? Math.max(lane, bar.lane) : lane), -1);
       return {
         day,
@@ -669,7 +685,7 @@ export function capLanes(week: MonthWeek, lanes: number): MonthWeek {
     days: week.days.map((cell) => ({
       ...cell,
       chips: [
-        ...moved.filter((bar) => covers(bar, cell.column)).map((bar): MonthChip => ({ id: bar.id, title: bar.title, time: 'All day', dates: bar.dates ?? null, work: bar.work, done: false })),
+        ...moved.filter((bar) => covers(bar, cell.column)).map((bar): MonthChip => ({ id: bar.id, title: bar.title, time: 'All day', dates: bar.dates ?? null, work: bar.work, color: bar.color ?? null, done: false })),
         ...cell.chips,
       ],
       listRow: bars.reduce((row, bar) => (covers(bar, cell.column) ? Math.max(row, bar.lane + 1) : row), 0),
@@ -689,6 +705,8 @@ export function moreWords(total: number, shown: number, foldedAllDone: boolean):
 
 export type DayRow = {
   id: string;
+  /** Effective calendar color, when the wall is set to inherit it. */
+  color?: string | null;
   /** '8 AM', 'All day', or 'Fri–Sun' for an all-day event over two to six days. */
   time: string;
   title: string;
@@ -699,6 +717,8 @@ export type DayRow = {
   nth: string | null;
   /** An event a week or longer: its dates ('25 Nov–3 Dec'), drawn with `nth` or 'Next up' (ISC-199). Otherwise null. */
   span: string | null;
+  /** The people the event's feed is bound to, for its WHO (names, resolved by the renderer). */
+  bound_people?: string[];
 };
 
 export type DayCard = {
@@ -752,6 +772,10 @@ export function dayCard(day: string, data: WallCalendarMonth | null, kept: KeptW
       : { day, title, today: isToday, sub: 'Reading the calendar…', rows: [], none: 'The wall is still reading this month from the house.' };
   }
   const events = data.events.filter((event) => event.days.includes(day)).sort(byStart);
+  const withBound = <T extends { id: string }>(base: T, event: WallMonthEvent): T & { color?: string | null; bound_people?: string[] } => {
+    if (!data.calendar_people) return { ...base, color: event.color ?? null };
+    return { ...base, color: event.color ?? null, bound_people: data.calendar_people[event.feed] ?? [] };
+  };
   const work = events.filter((event) => event.feed === 'work').length;
   const health = calendarHealth(data.feeds, data.tz);
   // Why an empty day cannot be called free; none when the newest read succeeded and the calendar is fresh.
@@ -764,7 +788,7 @@ export function dayCard(day: string, data: WallCalendarMonth | null, kept: KeptW
     work ? `${work} on ${owner ? `${owner}'s` : 'the'} work calendar` : null,
     day < today ? 'already past' : null,
   ].filter(Boolean).join(' · ');
-  const rows = events.map((event): DayRow => ({
+  const rows = events.map((event): DayRow => withBound({
     id: event.id,
     // An event a week or longer keeps its dates on the line above its title (`span`), where a span with years
     // has the title's width; the time column keeps the day's own part of it.
@@ -777,7 +801,7 @@ export function dayCard(day: string, data: WallCalendarMonth | null, kept: KeptW
     next: event === next,
     nth: event.days.length > 1 ? `Day ${event.days.indexOf(day) + 1} of ${event.days.length}` : null,
     span: longDates(event),
-  }));
+  }, event));
   const none = rows.length > 0 ? null
     : unsure.length === 0 ? 'Nothing on the calendar this day.'
     : `Not sure what is on: ${unsure.join(' · ').replace(/^./, (c) => c.toLowerCase())}.`;

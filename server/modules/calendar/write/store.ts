@@ -9,7 +9,7 @@
 
 import type { DB } from '../../../db.ts';
 import type { EventRow } from '../sync.ts';
-import type { CalendarFeedState } from '../types.ts';
+import type { CalendarFeedState, PanelColorMode } from '../types.ts';
 
 export type Via = 'wall' | 'voice';
 export type WallState = 'pending' | 'saved' | 'removed' | 'abandoned';
@@ -50,6 +50,24 @@ export function addsAllowed(db: DB): boolean {
 
 export function setAddsAllowed(db: DB, on: boolean): void {
   db.query('INSERT INTO calendar_wall_setting (id, allow_adds) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET allow_adds = excluded.allow_adds').run(on ? 1 : 0);
+}
+
+/** The wall's calendar Today/Week/Month paint: the panel's default feed colors, or the calendar's own event colors. */
+export function panelColorMode(db: DB): PanelColorMode {
+  const row = db.query<{ panel_color_mode: string | null }, []>(
+    'SELECT panel_color_mode FROM calendar_wall_setting WHERE id = 1',
+  ).get();
+  return row?.panel_color_mode === 'calendar' ? 'calendar' : 'default';
+}
+
+/** Saves the choice, preserving the parents' add switch. */
+export function setPanelColorMode(db: DB, mode: PanelColorMode): void {
+  const allowAdds = db.query<{ allow_adds: number }, []>(
+    'SELECT allow_adds FROM calendar_wall_setting WHERE id = 1',
+  ).get()?.allow_adds ? 1 : 0;
+  db.query(
+    'INSERT INTO calendar_wall_setting (id, allow_adds, panel_color_mode) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET panel_color_mode = excluded.panel_color_mode',
+  ).run(allowAdds, mode);
 }
 
 export function familyState(db: DB): CalendarFeedState | null {

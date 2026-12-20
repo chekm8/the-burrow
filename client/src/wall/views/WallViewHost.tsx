@@ -41,7 +41,7 @@ export function WallViewHost({ view, panel: given, panelAsked = 0, houseAnswer, 
         // The family's note board (lane E): a view with no door, opened from the note on the home board.
         <WallNote panel={panel} reload={reload} onHome={onHome} />
       ) : view === 'day' ? (
-        <WallDayDoor panel={panel} onHome={onHome} onMemories={onMemories} />
+        <WallDayDoor panel={panel} reload={reload} onHome={onHome} onMemories={onMemories} />
       ) : view === 'family' ? (
         <WallFamily panel={panel} panelAsked={panelAsked} reload={reload} onHome={onHome} focusPerson={focusPerson} />
       ) : (

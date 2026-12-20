@@ -10,8 +10,9 @@
  * block is never cut and never shorter than 64 px (ISC-104). Nothing scrolls:
  * the hours shown fit the page, and anything outside them is named on its day.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CalendarEvent, GroceryDinner, MapWeather, WallPerson } from '../../../api.ts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { api, calendarCanRefresh, type CalendarEvent, type GroceryDinner, type MapWeather, type WallPerson } from '../../../api.ts';
+import { Icon } from '../../../icons.tsx';
 import { dinnerOn } from '../../dinner/dinner.ts';
 import { forecastFor } from '../../weather/sky.ts';
 import type { WallPanel } from '../../contract.ts';
@@ -19,7 +20,7 @@ import { DayDinner } from '../../dinner/DayDinner.tsx';
 import { EventRings } from '../../people/EventRings.tsx';
 import { FamilyRing } from '../../people/FaceRing.tsx';
 import { useWallPeople } from '../../people/faces.tsx';
-import { eventFaces, type EventFaces } from '../../people/match.ts';
+import type { EventFaces } from '../../people/match.ts';
 import { PeopleRow } from '../../people/PeopleRow.tsx';
 import { PersonMark } from '../../people/PersonMark.tsx';
 import { DayForecast } from '../../weather/DayForecast.tsx';
@@ -28,6 +29,7 @@ import { coverBehind, WallDaySheet, WorkCase } from '../WallMonth.tsx';
 import {
   buildWeek,
   clockWords,
+  eventFacesFor,
   createWeekReader,
   eventFacts,
   layoutDay,
@@ -54,7 +56,7 @@ export type WallWeekProps = { panel: WallPanel; now: number; visible: boolean };
 
 // ── reading ──
 
-export type WallWeekRead = { data: WallCalendarWeek | null; failed: boolean };
+export type WallWeekRead = { data: WallCalendarWeek | null; failed: boolean; refresh: () => Promise<void> };
 
 /** The week on screen and every week read so far, read again on the wall's cadence (month.ts's rule). */
 export function useWallWeek(from: string): WallWeekRead {
@@ -68,7 +70,11 @@ export function useWallWeek(from: string): WallWeekRead {
   }), []);
   useEffect(() => reader.start(() => current.current, (run, ms) => window.setTimeout(run, ms), (id) => window.clearTimeout(id)), [reader]);
   useEffect(() => { void reader.read(from); }, [reader, from]);
-  return { data: store.answers[from] ?? null, failed: store.failed[from] === true };
+  const refresh = useCallback(async () => {
+    await api.panelCalendarRefresh();
+    await reader.read(from);
+  }, [reader, from]);
+  return { data: store.answers[from] ?? null, failed: store.failed[from] === true, refresh };
 }
 
 // ── the bar's controls ──
@@ -119,6 +125,10 @@ export function WallWeekNav() {
 
 /** The gutter for the hours, the gap between days, the day heads' top and height: the mockup's numbers. */
 const GUT = 86;
+
+/** The event color the panel shows as its stripe. */
+const colorStyle = (color: string | null | undefined): CSSProperties =>
+  ({ ['--cal-event' as string]: color ?? undefined }) as CSSProperties;
 const GAP = 6;
 const HEAD_T = 16;
 const HEAD_H = 88;
@@ -202,16 +212,16 @@ function MoreWords({ start, count, faces }: { start: number; count: number; face
   );
 }
 
-function Bar({ bar, geo, onOpen }: { bar: WeekBar; geo: WeekGeometry; onOpen: (id: string, day: number) => void }) {
+function Bar({ bar, geo, onOpen, colors }: { bar: WeekBar; geo: WeekGeometry; onOpen: (id: string, day: number) => void; colors: boolean }) {
   const left = geo.colX(bar.from) + (bar.startsHere ? 6 : 0);
   const right = geo.colX(bar.to) + geo.colW - (bar.endsHere ? 6 : 0);
-  const cls = ['wall-week-abar', bar.work ? 'is-work' : '', bar.past ? 'is-past' : '', bar.startsHere ? '' : 'runs-in', bar.endsHere ? '' : 'runs-on', bar.from === bar.to ? 'is-narrow' : ''].filter(Boolean).join(' ');
+  const cls = ['wall-week-abar', bar.work ? 'is-work' : '', colors && bar.event.color ? 'is-calendar-color' : '', bar.past ? 'is-past' : '', bar.startsHere ? '' : 'runs-in', bar.endsHere ? '' : 'runs-on', bar.from === bar.to ? 'is-narrow' : ''].filter(Boolean).join(' ');
   return (
     <button
       type="button"
       className={cls}
       data-week-bar-event={bar.id}
-      style={{ left, top: geo.bandTop + bar.lane * LANE_H, width: right - left }}
+      style={{ ...colorStyle(bar.event.color), left, top: geo.bandTop + bar.lane * LANE_H, width: right - left }}
       aria-label={`${bar.title}${bar.range ? `, ${bar.range}` : ', all day'}`}
       onClick={() => onOpen(bar.id, bar.from)}
     >
@@ -258,6 +268,21 @@ export function WallWeek({ panel, now, visible }: WallWeekProps) {
   const from = moveWeek(thisWeekFrom(now), state.offset);
   const read = useWallWeek(from);
   const model = buildWeek({ from, data: read.data, now, failed: read.failed, person: state.person, people });
+  const canRefresh = !!read.data && calendarCanRefresh(read.data.feeds);
+  const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  async function refreshCalendar(): Promise<void> {
+    if (refreshing || !read.refresh) return;
+    setRefreshing(true);
+    setNotice(null);
+    try {
+      await read.refresh();
+    } catch {
+      setNotice('The calendars could not be refreshed just now.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
   const [open, setOpen] = useState<Open>(null);
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 1832, h: 910 });
@@ -276,6 +301,7 @@ export function WallWeek({ panel, now, visible }: WallWeekProps) {
   const geo = weekGeometry(model, size.w, size.h);
   const mark = weekWorkMark(model);
   const blockW = geo.colW - 8, halfW = (blockW - 4) / 2;
+  const colors = read.data?.panel_color_mode === 'calendar';
 
   // Every block's words are measured at full and half width in the face the wall draws, before the first paint.
   const parts = model.timed.flat();
@@ -333,12 +359,33 @@ export function WallWeek({ panel, now, visible }: WallWeekProps) {
       data-week-person={state.person ?? ''}
       data-week-hours={`${model.hours.from}-${model.hours.to}`}
     >
-      {/* the corner: whether the calendar is up to date, in words (ISC-28) */}
-      <div className={`wall-week-corner${model.corner.warn ? ' is-warn' : ''}`} role="status" data-week-corner="" style={{ left: -14, top: HEAD_T, width: GUT + 14, height: HEAD_H }}>
-        {model.corner.lines.map((line, index) => (
-          index === 0 ? <b key={line}>{model.corner.warn ? <Warn /> : <Check />}{line}</b> : <span key={line}>{line}</span>
-        ))}
-      </div>
+      {/* the corner: whether the calendar is up to date, in words (ISC-28); its refresh icon pulls the calendars now when one is connected */}
+      {canRefresh ? (
+        <button
+          className={`wall-week-corner${model.corner.warn ? ' is-warn' : ''}`}
+          type="button"
+          onClick={refreshCalendar}
+          disabled={refreshing}
+          aria-busy={refreshing ? 'true' : 'false'}
+          aria-label={refreshing ? 'Refreshing calendars' : 'Refresh calendars now'}
+          title={refreshing ? 'Refreshing calendars…' : 'Refresh calendars now'}
+          data-week-corner=""
+          data-cal-refresh="true"
+          style={{ left: -14, top: HEAD_T, width: GUT + 14, height: HEAD_H }}
+        >
+          <Icon name="refresh" className="wall-week-refresh" />
+          {model.corner.lines.map((line, index) => (
+            index === 0 ? <b key={line}>{model.corner.warn ? <Warn /> : <Check />}{line}</b> : <span key={line}>{line}</span>
+          ))}
+        </button>
+      ) : (
+        <div className={`wall-week-corner${model.corner.warn ? ' is-warn' : ''}`} role="status" data-week-corner="" style={{ left: -14, top: HEAD_T, width: GUT + 14, height: HEAD_H }}>
+          {model.corner.lines.map((line, index) => (
+            index === 0 ? <b key={line}>{model.corner.warn ? <Warn /> : <Check />}{line}</b> : <span key={line}>{line}</span>
+          ))}
+        </div>
+      )}
+      {notice ? <span className="wall-week-refresh-notice" role="status">{notice}</span> : null}
       {model.lanes && !covered ? <div className="wall-week-glabel" style={{ top: geo.bandTop + 8 }}>all day,<br />or more</div> : null}
       {model.earlier.some(Boolean) && !covered ? <div className="wall-week-glabel" style={{ top: geo.earlierTop + 4 }}>earlier</div> : null}
       {model.later.some(Boolean) && !covered ? <div className="wall-week-glabel" style={{ top: geo.laterTop + 6 }}>later</div> : null}
@@ -382,7 +429,7 @@ export function WallWeek({ panel, now, visible }: WallWeekProps) {
         );
       })}
 
-      {covered ? null : model.bars.map((bar) => <Bar key={bar.id} bar={bar} geo={geo} onOpen={(id, column) => setOpen({ kind: 'event', id, day: model.days[column]!.day })} />)}
+      {covered ? null : model.bars.map((bar) => <Bar key={bar.id} bar={bar} geo={geo} onOpen={(id, column) => setOpen({ kind: 'event', id, day: model.days[column]!.day })} colors={colors} />)}
 
       {covered ? null : model.bandMore.map((more, column) => (more ? (
         <button
@@ -430,14 +477,14 @@ export function WallWeek({ panel, now, visible }: WallWeekProps) {
         const part = partOf.get(block.id)!;
         const day = model.days[column]!.day;
         const past = day < wallToday(now) || (day === wallToday(now) && part.event.end !== null && Date.parse(part.event.end) <= now);
-        const cls = ['wall-week-blk', part.work ? 'is-work' : '', block.lanes === 2 ? 'is-half' : '', past ? 'is-past' : ''].filter(Boolean).join(' ');
+        const cls = ['wall-week-blk', part.work ? 'is-work' : '', colors && part.event.color ? 'is-calendar-color' : '', block.lanes === 2 ? 'is-half' : '', past ? 'is-past' : ''].filter(Boolean).join(' ');
         return (
           <button
             key={block.id}
             type="button"
             className={cls}
             data-week-event={part.id}
-            style={{ left, top: block.top, width, height: block.height }}
+            style={{ ...colorStyle(part.event.color), left, top: block.top, width, height: block.height }}
             aria-label={`${rangeClock(part.start, part.end)}: ${part.event.title}`}
             onClick={() => setOpen({ kind: 'event', id: part.id, day })}
           >
@@ -487,6 +534,7 @@ export function WallWeek({ panel, now, visible }: WallWeekProps) {
               key={`${sheet.day}|${state.person ?? ''}`}
               card={weekDayCard(sheet.day, model, read.data, now, state.person, people)}
               mark={mark}
+              colors={colors}
               extra={<DayForecast weather={weather} day={sheet.day} now={nowDate} on="card" size="line" />}
               onClose={() => setOpen(null)}
             />}
@@ -533,10 +581,10 @@ export function WeekEventSheet({ model, data, id, day, now, people, weather, din
   const event = model.events.get(id);
   if (!event || !data) return null;
   const activeDay = eventDay(event, day, model.days);
-  const facts = eventFacts(event, activeDay, wallToday(now), data.tz, data.work_label);
+  const facts = eventFacts(event, activeDay, wallToday(now), data.tz, data.work_label, data.feeds);
   const bar = model.bars.find((one) => one.id === id);
   const part = model.timed.flat().find((one) => one.id === id) ?? null;
-  const faces: EventFaces = bar?.faces ?? part?.faces ?? eventFaces(event.title, people, event.feed === 'work' ? model.workPerson : null);
+  const faces: EventFaces = bar?.faces ?? part?.faces ?? eventFacesFor(event, data, people);
   const forecast = <DayForecast weather={weather} day={activeDay} now={new Date(now)} on="card" size="line" />;
   const supper = <DayDinner dinner={dinner} day={activeDay} on="card" />;
   return (

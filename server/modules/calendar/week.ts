@@ -25,11 +25,12 @@ import type { DB } from '../../db.ts';
 import { badRequest, json } from '../../lib/http.ts';
 import type { PanelAnswer } from '../../lib/lane-seams.ts';
 import type { PanelApiCtx } from '../../module.ts';
-import { anyStale, familyWorkLabel, forFamily, syncedAt, viewFeeds } from './feeds.ts';
+import { anyStale, calendarPeopleNames, familyWorkLabel, forFamily, syncedAt, viewFeeds } from './feeds.ts';
 import { syncWindow } from './sync.ts';
 import { dayOf, shiftDay, tz } from './time.ts';
-import type { CalendarEvent, CalendarFeed } from './types.ts';
+import type { CalendarEvent, CalendarFeed, PanelColorMode } from './types.ts';
 import { eventsBetween, validDay } from './view.ts';
+import { panelColorMode } from './write/store.ts';
 import { demoCalendarFeeds, isCalendarDemo } from '../../demo/index.ts';
 
 export const READY: boolean = true;
@@ -58,6 +59,10 @@ export type WallCalendarWeek = {
   synced_at: string | null;
   stale: boolean;
   feeds: CalendarFeed[];
+  /** The Keeper's choice: the panel's own feed colors, or the calendar's event colors. */
+  panel_color_mode: PanelColorMode;
+  /** Names of every person each feed is bound to, for the wall's WHO. */
+  calendar_people?: Record<string, string[]>;
 };
 
 /** The Sunday on or before a day: where the family's week begins, as the month's grid does. */
@@ -84,6 +89,7 @@ export function wallWeek(db: DB, requested: string | null, at: number): WallCale
   const askTo = to < kept.to ? to : kept.to;
   const workLabel = familyWorkLabel(db, WALL_VIEWER);
   const feeds = isCalendarDemo(db) ? demoCalendarFeeds(at, workLabel) : forFamily(db, viewFeeds(db, at), WALL_VIEWER);
+  const calendar_people = calendarPeopleNames(db, feeds.map((feed) => feed.id));
   return {
     from,
     to,
@@ -96,6 +102,8 @@ export function wallWeek(db: DB, requested: string | null, at: number): WallCale
     synced_at: syncedAt(feeds),
     stale: anyStale(feeds),
     feeds,
+    panel_color_mode: panelColorMode(db),
+    calendar_people,
   };
 }
 

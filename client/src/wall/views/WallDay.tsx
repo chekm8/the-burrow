@@ -14,7 +14,7 @@ import { PensieveWallSection, usePensieveTurn, wallSlides } from '../../screens/
 import { BreadPanelSection, GroceryPanelSection, QuillPanelRows, runPanelGroceryAdd } from '../../screens/Panel.tsx';
 import { FlyingOwl, LayeredLetter, postDay } from '../../screens/Owlery.tsx';
 import { patFeedWanted, type WallPanel } from '../contract.ts';
-import { todayCard, type TodayView } from '../home/today.ts';
+import { todayCard } from '../home/today.ts';
 import { WallFit } from './WallFit.tsx';
 
 /**
@@ -193,21 +193,6 @@ function useWallGroceries() {
   return { state, problem, draft, setDraft, busy, inputRef, add };
 }
 
-/**
- * An empty day over a calendar the wall cannot vouch for (a feed not
- * connected, paused or stale) is never "nothing on": it says what the home
- * board's Today card says for it, in the Today card's words (ISC-90).
- */
-function UnsureCalendar({ card }: { card: TodayView }) {
-  return (
-    <section className="cal-panel" aria-label="The Calendar">
-      <p className="label">Today</p>
-      <span className="cal-empty cal-empty-ground">{card.empty}</span>
-      {card.notices.map((line) => <span key={line} className="cal-sync cal-sync-ground" role="status">{line}</span>)}
-    </section>
-  );
-}
-
 /** What THE DAY's own grocery read holds right now, and its add (useWallGroceries). */
 export type WallGroceryRead = ReturnType<typeof useWallGroceries>;
 
@@ -247,7 +232,15 @@ export function houseListBlocks({ panel, groceries, kiosk }: { panel: WallPanel;
   ];
 }
 
-export function WallDay({ panel, onMemories }: { panel: WallPanel; onMemories?: (src: string) => void }) {
+export function WallDay({
+  panel,
+  onMemories,
+  onRefresh,
+}: {
+  panel: WallPanel;
+  onMemories?: (src: string) => void;
+  onRefresh?: () => void | Promise<void>;
+}) {
   const blocks = panel.blocks;
   const turn = usePensieveTurn(wallSlides(blocks.pensieve).length);
   const groceries = useWallGroceries();
@@ -258,8 +251,7 @@ export function WallDay({ panel, onMemories }: { panel: WallPanel; onMemories?: 
   return (
     <div className="wall-day">
       <WallFit className="wall-day-calendar" label="Today's calendar">
-        {unsure ? <UnsureCalendar card={unsure} />
-          : blocks.calendar ? <CalendarPanelSection block={blocks.calendar} now={now} />
+        {blocks.calendar ? <CalendarPanelSection block={blocks.calendar} now={now} onRefresh={onRefresh} notices={unsure?.notices} />
           : <p className="wall-pane-empty">The calendar is not on the wall today.</p>}
       </WallFit>
       <div className="wall-day-middle">

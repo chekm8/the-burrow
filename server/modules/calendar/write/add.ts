@@ -199,7 +199,13 @@ function googleBody(id: string, input: AddFields): Record<string, unknown> {
 
 /** The mirror row as the wall draws it: the month's shape, with who added it. */
 export function wallEventOf(db: DB, row: EventRow): WallMonthEvent {
-  const { location: _location, ...event } = wallEvents.withAddedBy(db, [toEvent(row)], '')[0]!;
+  const {
+    location: _location,
+    color: _color,
+    color_source: _colorSource,
+    default_color: _defaultColor,
+    ...event
+  } = wallEvents.withAddedBy(db, [toEvent(row)], '')[0]!;
   return event;
 }
 

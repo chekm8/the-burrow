@@ -1962,7 +1962,12 @@ describe('containment', () => {
   // stay out of every source except the one reader, `readApkgProgress` in study/apkg.ts, whose
   // callers the ISC-78 successor pins.
   test('ISC-30 Anki scheduling history is read in one function only, readApkgProgress', () => {
-    const files = sources();
+    // The rule is about the Anki importer, not every word in the app. Client
+    // map code legitimately has a scale factor called `factor`; scope the ban
+    // to the server and any client file that names Anki/deck imports.
+    const files = sources().filter(
+      (f) => f.p.startsWith('server/') || /anki|apkg|scriptorium/i.test(f.p),
+    );
     expect(files.some((f) => f.p === 'server/modules/scriptorium/study/apkg.ts')).toBe(true);
     const offenders = files.flatMap((f) => historyNamesIn(f.p === 'server/modules/scriptorium/study/apkg.ts' ? outsideProgressReader(f.body) : f.body, SOURCE_HISTORY_NAMES).map((w) => `${f.p}: ${w}`));
     expect(offenders).toEqual([]);

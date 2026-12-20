@@ -40,17 +40,31 @@ type EventRecord = {
   title: string;
   location: string | null;
   all_day: number;
-  start_at: number | null;
-  end_at: number | null;
+  start_at: number | string | null;
+  end_at: number | string | null;
   start_date: string | null;
   end_date: string | null;
+  calendar_color_hex?: string | null;
+  override_color_hex?: string | null;
 };
 
 const EVENT_COLUMNS =
-  'id, feed_id, title, location, all_day, start_at, end_at, start_date, end_date';
+  'e.id, e.feed_id, e.title, e.location, e.all_day, e.start_at, e.end_at, e.start_date, e.end_date,' +
+  ' c.color_hex AS calendar_color_hex, o.color_hex AS override_color_hex';
 
 /** One stored row as the contract's event, with its local days worked out. */
 export function toEvent(row: EventRecord, zone = tz()): CalendarEvent {
+  const color = row.override_color_hex ?? row.calendar_color_hex ?? '#5b6472';
+  const colorSource: NonNullable<CalendarEvent['color_source']> = row.override_color_hex
+    ? 'override'
+    : row.calendar_color_hex
+      ? 'calendar'
+      : 'fallback';
+  const colorFields = {
+    color,
+    color_source: colorSource,
+    default_color: row.calendar_color_hex ?? color,
+  };
   if (row.all_day === 1) {
     const startDate = row.start_date!;
     const endDate = row.end_date!;
@@ -67,10 +81,13 @@ export function toEvent(row: EventRecord, zone = tz()): CalendarEvent {
       days: allDayDays(startDate, endDate),
       start_label: null,
       end_label: null,
+      ...colorFields,
     };
   }
-  const startAt = row.start_at!;
-  const endAt = row.end_at!;
+  const toMs = (value: number | string | null): number =>
+    typeof value === 'number' ? value : Date.parse(value ?? '');
+  const startAt = toMs(row.start_at);
+  const endAt = toMs(row.end_at);
   return {
     id: row.id,
     feed: row.feed_id,
@@ -84,6 +101,7 @@ export function toEvent(row: EventRecord, zone = tz()): CalendarEvent {
     days: timedDays(startAt, endAt, zone),
     start_label: clockLabel(startAt, zone),
     end_label: clockLabel(endAt, zone),
+    ...colorFields,
   };
 }
 
@@ -134,9 +152,12 @@ export function eventsBetween(db: DB, from: string, to: string, zone = tz(), vie
 
   let rows = db
     .query<EventRecord, [number, number, string, string]>(
-      `SELECT ${EVENT_COLUMNS} FROM calendar_events
-        WHERE (all_day = 0 AND start_at < ? AND (end_at > ? OR end_at = start_at))
-           OR (all_day = 1 AND start_date < ? AND end_date > ?)`,
+      `SELECT ${EVENT_COLUMNS}
+         FROM calendar_events e
+         LEFT JOIN calendar_calendars c ON c.google_calendar_id = e.feed_id
+         LEFT JOIN calendar_event_colors o ON o.event_id = e.id
+        WHERE (e.all_day = 0 AND e.start_at < ? AND (e.end_at > ? OR e.end_at = e.start_at))
+           OR (e.all_day = 1 AND e.start_date < ? AND e.end_date > ?)`,
     )
     .all(toMsExclusive, fromMs, toExclusiveDate, from);
 
@@ -176,10 +197,19 @@ export function dayView(db: DB, day: string, at: number, viewerId: string | null
   const feeds = demo ? demoCalendarFeeds(at, familyWorkLabel(db, viewerId)) : forFamily(db, viewFeeds(db, at), viewerId);
   const events = eventsBetween(db, day, day, zone, viewerId);
   const work = feeds.find((feed) => feed.id === 'work') ?? null;
+  // `pill` remains the legacy work sentence. `pills` is one pill per usable
+  // feed, in feed order, including work: the day is not reduced to one
+  // aggregate, and a busy family calendar is never hidden by a stale work
+  // feed. Not-connected feeds are setup states, not day facts, so they stay
+  // out of the row until they can say something.
+  const pills = feeds
+    .filter((feed) => feed.state !== 'not_connected')
+    .map((feed) => buildPill({ label: feed.label, feed, events, now: at }, zone));
   return {
     date: day,
     events,
     pill: buildPill({ label: familyWorkLabel(db, viewerId), feed: work, events, now: at }, zone),
+    pills,
     synced_at: syncedAt(feeds),
     stale: anyStale(feeds),
     feeds,

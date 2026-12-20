@@ -72,12 +72,38 @@ export type EventFaces = { kind: 'people'; ids: string[] } | { kind: 'family' };
 
 /**
  * The faces one event wears. `work` is the person whose work calendar the
- * event came from: a work event wears their face first, then anyone else its
- * title names (ISC-16), and never the whole family's mark.
+ * event came from; `boundIds` are the people a feed is bound to (the wall's
+ * WHO). Bound people come first, then anyone else the title names (ISC-16),
+ * and an event with neither wears the whole family's mark.
  */
-export function eventFaces(title: string, people: readonly NamedPerson[], work: string | null = null): EventFaces {
+/**
+ * The ids behind the names the server sends for a feed's bindings. The wall
+ * deliberately does not send internal person ids on its public feeds, so the
+ * names are the handle; aliases are accepted the same way a title accepts them.
+ */
+export function resolvePersonIds(names: readonly string[], people: readonly NamedPerson[]): string[] {
+  const byName = new Map<string, string>();
+  for (const person of people) {
+    for (const alias of person.names) byName.set(alias, person.id);
+  }
+  const ids: string[] = [];
+  for (const name of names) {
+    const id = byName.get(name);
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+export function eventFaces(
+  title: string,
+  people: readonly NamedPerson[],
+  work: string | null = null,
+  boundIds: readonly string[] = [],
+): EventFaces {
+  const known = new Set(people.map((person) => person.id));
+  const ids = [...new Set([...boundIds.filter((id) => known.has(id)), ...(work && known.has(work) ? [work] : [])])];
   const named = peopleInTitle(title, people);
-  const ids = work ? [work, ...named.filter((id) => id !== work)] : named;
+  ids.push(...named.filter((id) => !ids.includes(id)));
   return ids.length ? { kind: 'people', ids } : { kind: 'family' };
 }
 

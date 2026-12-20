@@ -178,8 +178,8 @@ describe('the screens', () => {
   });
 
   test('THE DAY shows Add event only once the server says the wall can add: dormant with no wall key', () => {
-    const without = renderToStaticMarkup(createElement(WallDayDoor, { panel: panel(false), onHome: () => {} }));
-    const withAdds = renderToStaticMarkup(createElement(WallDayDoor, { panel: panel(true), onHome: () => {} }));
+    const without = renderToStaticMarkup(createElement(WallDayDoor, { panel: panel(false), reload: async () => {}, onHome: () => {} }));
+    const withAdds = renderToStaticMarkup(createElement(WallDayDoor, { panel: panel(true), reload: async () => {}, onHome: () => {} }));
     expect(without).not.toContain('Add event');
     expect(withAdds).toContain('Add event');
     expect(renderToStaticMarkup(createElement(AddEventButton, { onOpen: () => {} }))).toContain('<span>Add event</span>');
@@ -192,7 +192,7 @@ describe('the screens', () => {
       process.env.BURROW_WALL_NETS = '192.0.2.0/24';
       const real = (await (await h.app.fetch(new Request('http://burrow.local/api/panel'), WALL_IP)).json()) as WallPanel;
       expect(Object.keys(real.blocks.calendar ?? {})).not.toContain('adds');
-      expect(renderToStaticMarkup(createElement(WallDayDoor, { panel: real, onHome: () => {} }))).not.toContain('Add event');
+      expect(renderToStaticMarkup(createElement(WallDayDoor, { panel: real, reload: async () => {}, onHome: () => {} }))).not.toContain('Add event');
       // One event the wall added earlier (from another sheet), for the change and the removal to aim at.
       const id = wallIdFor(keyOf(2));
       h.app.db.query("INSERT INTO calendar_wall_events (google_id, added_by, via, state) VALUES (?, ?, 'wall', 'saved')").run(id, userId('Nora'));

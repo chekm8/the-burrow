@@ -33,8 +33,13 @@ function anonymous(text: string, guest: { id: string; name: string; glyph: strin
 
 test('ISC-377: registry GET route walk hides an active guest from family people and a bound member agent', async () => {
   const savedEnv = Object.entries(process.env).filter(([key]) => key.startsWith('BURROW_'));
+  const familyConfig = process.env.BURROW_FAMILY_CONFIG;
   for (const [key] of savedEnv) delete process.env[key];
   process.env.BURROW_TZ = 'America/Chicago';
+  // The roster is local configuration, not a credential; dropping it would
+  // silently seed the default Jay/Nicole household and leave the test's
+  // Alex/Nora fixture ids pointing at rows that do not exist.
+  if (familyConfig) process.env.BURROW_FAMILY_CONFIG = familyConfig;
   const realFetch = globalThis.fetch;
   let networkAttempts = 0;
   globalThis.fetch = (() => { networkAttempts++; throw new Error('guest route walk forbids network'); }) as unknown as typeof fetch;
@@ -182,6 +187,10 @@ test('ISC-377: registry GET route walk hides an active guest from family people 
         await call(guest.id, '/api/m/calendar/countdowns/voice', { name: 'Fixture trip' }, 'POST', 403);
         const spoken = { key: 'route-walk-voice-key', title: 'Fixture event', day: '2026-12-12', start: '09:00' };
         await call(guest.id, '/api/m/calendar/events/voice', spoken, 'POST', 403);
+        // The manual refresh is calendar:read by design (it syncs the mirror,
+        // it does not write events), so a guest may ask for it; the fixture
+        // records the call and asserts the route still answers honestly.
+        await call(guest.id, '/api/m/calendar/refresh', {}, 'POST', 200);
         Object.assign(process.env, { BURROW_PAT_TOKEN_ID: 'agent_fixture_not_a_session', BURROW_PAT_USERNAME: 'route.guest.fixture', BURROW_WALL_NETS: '127.0.0.1' });
         try {
           await call(guest.id, '/api/m/calendar/countdowns/voice', { name: 'Fixture trip' }, 'POST', 403);

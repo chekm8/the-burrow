@@ -104,11 +104,11 @@ export function migrateSameWallsMapPlacements(db: DB): void {
  */
 export const WALL_EXPANSION_PLACEMENTS: readonly (readonly [string, string, 1 | 2, number, number])[] = [
   // Floor 1 individual bulbs
-  ['light.starter_garage', 'garage', 1, 28, 70],
-  ['light.starter_entry', 'entry', 1, 52, 65],
-  ['light.starter_stairs_lower', 'stairs1', 1, 70, 59],
-  ['light.starter_porch', 'porch', 1, 65, 91],
-  ['light.starter_patio', 'dining', 1, 24, 20],
+  ['light.starter_garage', 'garage', 1, 84, 37],
+  ['light.starter_entry', 'entry', 1, 48, 36],
+  ['light.starter_stairs_lower', 'entry', 1, 48, 30],
+  ['light.starter_porch', 'porch', 1, 52, 13],
+  ['light.starter_patio', 'dining', 1, 48, 70],
   // Floor 2 individual bulbs
   ['light.starter_hall_north', 'hallway', 2, 52, 48],
   ['light.starter_hall_south', 'hallway', 2, 52, 65],
@@ -120,17 +120,17 @@ export const WALL_EXPANSION_PLACEMENTS: readonly (readonly [string, string, 1 | 
   ['light.family_bath_1', 'bath', 2, 32, 64],
   ['light.family_bath_2', 'bath', 2, 38, 64],
   // Sonos speakers
-  ['media_player.starter_kitchen', 'kitchen', 1, 48, 30],
-  ['media_player.starter_living', 'living', 1, 74, 42],
+  ['media_player.starter_kitchen', 'kitchen', 1, 26, 70],
+  ['media_player.starter_living', 'living', 1, 26, 36],
   ['media_player.starter_primary_bedroom', 'master', 2, 35, 30],
   ['media_player.starter_primary_bath', 'master-bath', 2, 73, 26],
   ['media_player.starter_playroom', 'playroom', 2, 22, 80],
   ['media_player.starter_kids_2', 'kids-2', 2, 74, 78],
   ['media_player.starter_kids_1', 'kids-1', 2, 28, 53],
   // Common-area cameras
-  ['camera.starter_entry', 'entry', 1, 52, 80],
-  ['camera.starter_dining', 'dining', 1, 24, 32],
-  ['camera.starter_stairs', 'stairs1', 1, 80, 59],
+  ['camera.starter_entry', 'entry', 1, 48, 36],
+  ['camera.starter_dining', 'dining', 1, 48, 70],
+  ['camera.starter_stairs', 'entry', 1, 48, 30],
   ['camera.starter_hallway', 'hallway', 2, 52, 80],
   ['camera.playroom', 'playroom', 2, 34, 80],
 ];

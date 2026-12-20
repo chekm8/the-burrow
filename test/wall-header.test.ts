@@ -21,6 +21,16 @@ describe('wall header · clock', () => {
     expect(houseClock(new Date('2026-07-04T13:00:00Z')).time).toBe('8:00');
   });
 
+  test('the header wears the configured house name, not a hardcoded one', () => {
+    const html = renderToStaticMarkup(createElement(WallHeader, {
+      now: new Date('2026-11-21T20:34:10Z'),
+      lost: null,
+      houseName: 'The Borrowed Homestead',
+    }));
+    expect(html).toContain('THE BORROWED HOMESTEAD');
+    expect(html).toContain('<span style="display:block;width:100%;min-width:0;overflow:hidden;white-space:nowrap">THE BORROWED HOMESTEAD</span>');
+  });
+
   test('the clock is read again often enough to be never more than 60 seconds behind', () => {
     expect(CLOCK_TICK_MS).toBeLessThanOrEqual(15_000);
     const html = renderToStaticMarkup(createElement(WallHeader, { now: new Date('2026-11-21T20:34:10Z'), lost: null }));

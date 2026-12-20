@@ -338,6 +338,7 @@ function WallStage() {
               panel={panel}
               now={now}
               lost={lost}
+              houseName={panel?.branding?.houseName}
               music={music}
               onDoor={(door: WallDoor) => setView(door)}
               onRing={(id) => setView('family', id)}
